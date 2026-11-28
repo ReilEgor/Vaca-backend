@@ -4,6 +4,8 @@ use (
 	./authkit
 	./dbkit
 	./pkg
+	./scraperkit
+	services/DjinniScraper
 	services/CoordinatorService
 	services/DataProcessorService
 	services/DouScraper

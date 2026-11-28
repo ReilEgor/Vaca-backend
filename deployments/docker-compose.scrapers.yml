@@ -1,0 +1,23 @@
+# Adds the live scrapers to the demo stack of scripts/smoke.sh. Not used by CI, because they read the
+# real sites. After KEEP=1 sh scripts/smoke.sh run from deployments/:
+#   docker compose -f docker-compose.smoke.yml -f docker-compose.scrapers.yml up -d --build \
+#     dataprocessor-service dou-scraper djinni-scraper
+x-scraper: &scraper
+  restart: on-failure
+  environment:
+    RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    STATE_SERVICE_ADDRESS: state-service:50051
+    SCRAPE_INTERVAL: ${SCRAPE_INTERVAL:-6h}
+    SCRAPE_QUERIES: ${SCRAPE_QUERIES:-}
+    SCRAPE_MAX_VACANCIES: ${SCRAPE_MAX_VACANCIES:-60}
+  depends_on:
+    rabbitmq: { condition: service_healthy }
+    state-service: { condition: service_started }
+
+services:
+  dou-scraper:
+    <<: *scraper
+    build: { context: .., dockerfile: services/DouScraper/Dockerfile }
+  djinni-scraper:
+    <<: *scraper
+    build: { context: .., dockerfile: services/DjinniScraper/Dockerfile }
