@@ -6,10 +6,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/google/wire"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ReilEgor/Vaca/services/UserService/internal/auth"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/config"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/repository/postgres"
@@ -26,8 +26,8 @@ func providePool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, func()
 	return postgres.NewPostgresDB(ctx, cfg.DSN)
 }
 
-func provideVerifier(ctx context.Context, cfg *config.Config) (auth.Verifier, error) {
-	v, err := auth.NewKeycloakVerifier(ctx, cfg.KeycloakJWKSURL, cfg.KeycloakIssuer)
+func provideVerifier(ctx context.Context, cfg *config.Config) (authkit.Verifier, error) {
+	v, err := authkit.NewKeycloakVerifier(ctx, cfg.KeycloakJWKSURL, cfg.KeycloakIssuer)
 	if err != nil {
 		return nil, fmt.Errorf("keycloak verifier: %w", err)
 	}
@@ -42,7 +42,7 @@ func provideLimits(cfg *config.Config) usecase.Limits {
 	}
 }
 
-func provideServer(uc domain.UserUsecase, v auth.Verifier, cfg *config.Config) *rest.Server {
+func provideServer(uc domain.UserUsecase, v authkit.Verifier, cfg *config.Config) *rest.Server {
 	return rest.NewServer(uc, v, cfg.InternalToken)
 }
 

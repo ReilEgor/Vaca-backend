@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestRepositories(t *testing.T) {
 	bob := domain.Claims{Subject: "bob", Email: "bob@example.com", Username: "bob", Role: domain.RoleManager}
 
 	t.Run("migrations are idempotent", func(t *testing.T) {
-		require.NoError(t, Migrate(ctx, pool))
+		require.NoError(t, dbkit.Migrate(ctx, pool, schema))
 	})
 
 	t.Run("upsert registers once and refreshes role and email", func(t *testing.T) {
@@ -289,6 +290,27 @@ func TestRepositories(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, p.TelegramLinked)
 		require.ErrorIs(t, tg.Link(ctx, "ghost", 1), domain.ErrUserNotFound)
+	})
+
+	t.Run("recipients are active linked users with their active filters", func(t *testing.T) {
+		require.NoError(t, profiles.SetStatus(ctx, "ann", domain.StatusActive))
+		require.NoError(t, tg.Link(ctx, "bob", 901))
+		_, err := prefs.CreateSubscription(ctx,
+			domain.Subscription{UserID: "bob", Keyword: "kotlin", MinSalary: 100, IsActive: true})
+		require.NoError(t, err)
+
+		got, err := tg.ListRecipients(ctx)
+
+		require.NoError(t, err)
+		require.Len(t, got, 1, "users without a chat are skipped")
+		assert.Equal(t, "bob", got[0].UserID)
+		assert.EqualValues(t, 901, got[0].ChatID)
+		assert.Equal(t, domain.PlanDefault, got[0].Plan)
+		assert.Equal(t, domain.FrequencyHourly, got[0].Settings.Frequency)
+		require.Len(t, got[0].Subscriptions, 1, "inactive filters are left out")
+		assert.Equal(t, "kotlin", got[0].Subscriptions[0].Keyword)
+		assert.Equal(t, 100, got[0].Subscriptions[0].MinSalary)
+		assert.True(t, got[0].Subscriptions[0].IsActive)
 	})
 
 	t.Run("activity trail survives account deletion", func(t *testing.T) {

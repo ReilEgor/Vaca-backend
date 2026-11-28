@@ -194,6 +194,30 @@ Routed by nginx under `/api/v1/users/**` and `/api/v1/admin/**`. All routes need
 | POST | `/admin/users/{id}/unblock`, DELETE `/admin/users/{id}` | admin | Unblock, delete |
 | POST | `/internal/telegram/link` | `X-Internal-Token` | Called by the bot; not exposed through nginx |
 
-Not done yet: creating manager accounts (needs the Keycloak admin API), payments, analytics, notification delivery.
+Not done yet: creating manager accounts (needs the Keycloak admin API).
 
 Checks: `make lint`, `make unit`, `make integration` (Docker needed).
+
+## NotificationService
+
+Consumes scraped vacancies from RabbitMQ, matches them against the filter-triggers of users with a linked Telegram
+chat and delivers them (ТЗ 4.1.5).
+
+* **Guaranteed delivery:** a message is acknowledged only after the notifications are stored in the outbox;
+  unreadable messages go to `<queue>.dlq`. Delivery is at-least-once.
+* **No duplicates:** one notification per user and vacancy link.
+* **Retries:** exponential backoff, `failed` after 5 attempts or on a permanent Telegram error.
+* **Preferences:** type opt-out, instant / hourly / daily, mute; at most 10 messages per user per hour,
+  vacancies are merged into a digest.
+
+| Method | Path | Role |
+|--------|------|------|
+| GET | `/api/v1/notifications` | user: own history |
+| GET | `/api/v1/notifications/admin/log`, `/stats` | manager |
+| POST | `/api/v1/notifications/admin/{id}/resend`, `/broadcast` | manager |
+| GET/PUT | `/api/v1/notifications/admin/templates/{vacancy_digest\|message}` | manager |
+| POST | `/internal/notify` | other services (`X-Internal-Token`) |
+| POST | `/telegram/webhook` | Telegram (`X-Telegram-Bot-Api-Secret-Token`) |
+
+Run the whole stack from `deployments/`:
+`docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build`

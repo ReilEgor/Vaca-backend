@@ -5,7 +5,10 @@ package domain
 import (
 	context "context"
 
+	authkit "github.com/ReilEgor/Vaca/authkit"
+
 	domain "github.com/ReilEgor/Vaca/services/UserService/internal/domain"
+
 	mock "github.com/stretchr/testify/mock"
 
 	time "time"
@@ -168,7 +171,7 @@ func (_m *ProfileRepository) Update(ctx context.Context, id string, upd domain.P
 }
 
 // Upsert provides a mock function with given fields: ctx, c
-func (_m *ProfileRepository) Upsert(ctx context.Context, c domain.Claims) (*domain.Profile, bool, error) {
+func (_m *ProfileRepository) Upsert(ctx context.Context, c authkit.Claims) (*domain.Profile, bool, error) {
 	ret := _m.Called(ctx, c)
 
 	if len(ret) == 0 {
@@ -178,10 +181,10 @@ func (_m *ProfileRepository) Upsert(ctx context.Context, c domain.Claims) (*doma
 	var r0 *domain.Profile
 	var r1 bool
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims) (*domain.Profile, bool, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims) (*domain.Profile, bool, error)); ok {
 		return rf(ctx, c)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims) *domain.Profile); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims) *domain.Profile); ok {
 		r0 = rf(ctx, c)
 	} else {
 		if ret.Get(0) != nil {
@@ -189,13 +192,13 @@ func (_m *ProfileRepository) Upsert(ctx context.Context, c domain.Claims) (*doma
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, domain.Claims) bool); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Claims) bool); ok {
 		r1 = rf(ctx, c)
 	} else {
 		r1 = ret.Get(1).(bool)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, domain.Claims) error); ok {
+	if rf, ok := ret.Get(2).(func(context.Context, authkit.Claims) error); ok {
 		r2 = rf(ctx, c)
 	} else {
 		r2 = ret.Error(2)

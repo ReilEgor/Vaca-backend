@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/ReilEgor/Vaca/services/UserService/internal/auth"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
 
@@ -29,7 +29,7 @@ type Server struct {
 }
 
 // NewServer wires the routes. internalToken guards the service-to-service routes.
-func NewServer(uc domain.UserUsecase, verifier auth.Verifier, internalToken string) *Server {
+func NewServer(uc domain.UserUsecase, verifier authkit.Verifier, internalToken string) *Server {
 	logger := slog.With(slog.String("component", "rest"))
 	engine := gin.New()
 	engine.Use(gin.Recovery(), requestLogger(logger))
@@ -42,7 +42,7 @@ func NewServer(uc domain.UserUsecase, verifier auth.Verifier, internalToken stri
 // Handler exposes the router, mainly for tests.
 func (s *Server) Handler() http.Handler { return s.engine }
 
-func (s *Server) routes(verifier auth.Verifier, internalToken string) {
+func (s *Server) routes(verifier authkit.Verifier, internalToken string) {
 	s.engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	s.engine.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
@@ -87,6 +87,7 @@ func (s *Server) routes(verifier auth.Verifier, internalToken string) {
 
 	internal := s.engine.Group("/internal", requireInternalToken(internalToken))
 	internal.POST("/telegram/link", s.confirmTelegramLink)
+	internal.GET("/recipients", s.listRecipients)
 }
 
 // Run serves HTTP until the context is canceled, then shuts down gracefully.

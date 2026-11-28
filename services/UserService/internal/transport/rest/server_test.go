@@ -10,14 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ReilEgor/Vaca/services/UserService/internal/auth"
+	authmocks "github.com/ReilEgor/Vaca/authkit/mocks"
+
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
-	authmocks "github.com/ReilEgor/Vaca/services/UserService/internal/mocks/auth"
 	mocks "github.com/ReilEgor/Vaca/services/UserService/internal/mocks/domain"
 )
 
@@ -77,7 +78,7 @@ func TestAuthMiddleware(t *testing.T) {
 
 	t.Run("invalid token is 401", func(t *testing.T) {
 		h := newHarness(t)
-		h.verifier.On("Verify", mock.Anything, "tok").Return(domain.Claims{}, auth.ErrInvalidToken)
+		h.verifier.On("Verify", mock.Anything, "tok").Return(domain.Claims{}, authkit.ErrInvalidToken)
 
 		rec := h.do(t, http.MethodGet, "/api/v1/users/me", nil, bearer)
 

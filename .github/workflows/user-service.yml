@@ -1,15 +1,17 @@
-name: UserService
+name: Lint and integration
 
 on:
   push:
     branches: [ main, develop ]
-    paths: [ 'services/UserService/**', '.golangci.yml', 'Makefile', '.github/workflows/user-service.yml' ]
   pull_request:
-    paths: [ 'services/UserService/**', '.golangci.yml', 'Makefile', '.github/workflows/user-service.yml' ]
 
 jobs:
   lint:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [ authkit, dbkit, services/UserService, services/NotificationService ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -18,7 +20,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.1
-          working-directory: services/UserService
+          working-directory: ${{ matrix.module }}
           args: --timeout=5m --build-tags integration
 
   test:

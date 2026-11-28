@@ -4,6 +4,8 @@ FROM golang:1.25-alpine AS builder
 ENV GOWORK=off
 WORKDIR /app/services/UserService
 
+COPY authkit/ /app/authkit/
+COPY dbkit/ /app/dbkit/
 COPY services/UserService/go.mod services/UserService/go.sum ./
 RUN go mod download
 

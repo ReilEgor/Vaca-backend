@@ -3,10 +3,8 @@ module github.com/ReilEgor/Vaca/services/UserService
 go 1.25.0
 
 require (
-	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/caarlos0/env/v11 v11.4.0
 	github.com/gin-gonic/gin v1.12.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/wire v0.7.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/prometheus/client_golang v1.23.2
@@ -16,10 +14,17 @@ require (
 )
 
 require (
+	github.com/MicahParks/keyfunc/v3 v3.9.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+)
+
+require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/MicahParks/jwkset v0.11.4 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
+	github.com/ReilEgor/Vaca/authkit v0.0.0
+	github.com/ReilEgor/Vaca/dbkit v0.0.0
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
@@ -108,3 +113,7 @@ require (
 	google.golang.org/grpc v1.79.0-dev // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
+replace github.com/ReilEgor/Vaca/authkit => ../../authkit
+
+replace github.com/ReilEgor/Vaca/dbkit => ../../dbkit
