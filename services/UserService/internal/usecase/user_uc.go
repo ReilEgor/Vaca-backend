@@ -447,6 +447,21 @@ func (u *UserInteractor) ListRecipients(ctx context.Context) ([]domain.Recipient
 	return recipients, nil
 }
 
+// ApplyPlan stores the tier paid for; it is called by the PaymentService only.
+func (u *UserInteractor) ApplyPlan(ctx context.Context, userID string, plan domain.Plan, expiresAt *time.Time) error {
+	if !plan.Valid() {
+		return fmt.Errorf("%w: unknown plan %q", domain.ErrInvalidInput, plan)
+	}
+	if plan == domain.PlanDefault {
+		expiresAt = nil
+	}
+	if err := u.Profiles.SetPlan(ctx, userID, plan, expiresAt); err != nil {
+		return fmt.Errorf("apply plan: %w", err)
+	}
+	u.audit(ctx, userID, "payment-service", domain.ActionPlanChanged, map[string]any{"plan": plan})
+	return nil
+}
+
 // ListUsers is the admin/manager list of accounts; a manager sees only ordinary users.
 func (u *UserInteractor) ListUsers(
 	ctx context.Context, actor domain.Role, f domain.UserFilter,

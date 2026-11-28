@@ -7,6 +7,7 @@ services:
     depends_on:
       - user-service
       - notification-service
+      - payment-service
 
   user-service:
     build:
@@ -48,3 +49,22 @@ services:
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
+
+  payment-service:
+    build:
+      context: ..
+      dockerfile: services/PaymentService/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      - HTTP_PORT=8080
+      - PAYMENT_DB_SOURCE=${USER_DB_URL}
+      - USER_SERVICE_URL=http://user-service:8080
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8080
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}

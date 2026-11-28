@@ -88,6 +88,7 @@ func (s *Server) routes(verifier authkit.Verifier, internalToken string) {
 	internal := s.engine.Group("/internal", requireInternalToken(internalToken))
 	internal.POST("/telegram/link", s.confirmTelegramLink)
 	internal.GET("/recipients", s.listRecipients)
+	internal.POST("/users/:id/plan", s.applyPlan)
 }
 
 // Run serves HTTP until the context is canceled, then shuts down gracefully.

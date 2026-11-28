@@ -221,3 +221,20 @@ chat and delivers them (ТЗ 4.1.5).
 
 Run the whole stack from `deployments/`:
 `docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build`
+
+## PaymentService
+
+Tariff plans, subscriptions and payments (ТЗ 4.1.6). **The gateway is a sandbox: no money moves**
+(a token containing `decline` is refused). Only gateway tokens, brand and last 4 digits are stored.
+
+| Method | Path (`/api/v1/billing`) | Role |
+|--------|------|------|
+| GET | `/plans` | public |
+| GET/POST/DELETE | `/subscription` (POST `{"plan":"pro","trial":true}`, DELETE cancels auto-renewal) | user |
+| GET/POST/DELETE | `/payment-methods`, PUT `/payment-methods/{id}/default` | user |
+| GET | `/transactions`, `/transactions/{id}/receipt` | user |
+| GET/POST | `/manage/users/{id}/subscription`, `/transactions`, `/grant`, `/manage/transactions/{id}/refund` | manager |
+| GET/PUT/DELETE | `/admin/plans`, `/admin/stats` | admin |
+
+Charges are idempotent, the subscription changes in the same database transaction as the charge, and the tier is
+pushed to the UserService with retries. A job reminds 3 days before a charge and retries a declined card for 3 days.
