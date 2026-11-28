@@ -38,7 +38,7 @@ func (c *StateClient) Set(ctx context.Context, taskID string, searchKey string, 
 		c.logger.Error(err.Error())
 		return err
 	}
-	c.logger.Info("Set task completed", taskID)
+	c.logger.Info("Set task completed", slog.String("task_id", taskID))
 	return nil
 }
 
