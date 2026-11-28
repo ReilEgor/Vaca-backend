@@ -48,3 +48,21 @@ func (p *Publisher) PublishResults(ctx context.Context, vacancy outPkg.ScrapeRes
 			Body:         body,
 		})
 }
+
+// PublishRun sends a journal entry of the run.
+func (p *Publisher) PublishRun(ctx context.Context, run outPkg.ScrapeRun) error {
+	if _, err := p.ch.QueueDeclare(outPkg.RabbitMQRunQueue, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare run queue: %w", err)
+	}
+	body, err := json.Marshal(run)
+	if err != nil {
+		return fmt.Errorf("marshal run: %w", err)
+	}
+	err = p.ch.PublishWithContext(ctx, "", outPkg.RabbitMQRunQueue, false, false, amqp.Publishing{
+		DeliveryMode: amqp.Persistent, ContentType: "application/json", Body: body,
+	})
+	if err != nil {
+		return fmt.Errorf("publish run: %w", err)
+	}
+	return nil
+}

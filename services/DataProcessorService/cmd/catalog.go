@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
+	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/catalog"
@@ -22,7 +23,7 @@ const (
 )
 
 // startCatalog serves the catalog and analytics API (and /metrics) and archives stale vacancies.
-func startCatalog(ctx context.Context, store *catalog.Store) error {
+func startCatalog(ctx context.Context, store *catalog.Store, rabbitURL config.RabbitURL) error {
 	var cfg config.Catalog
 	if err := env.Parse(&cfg); err != nil {
 		return fmt.Errorf("load catalog config: %w", err)
@@ -49,6 +50,29 @@ func startCatalog(ctx context.Context, store *catalog.Store) error {
 		}
 	})
 	go archiveStale(ctx, store, cfg.ArchiveAfter)
+	return consumeRuns(ctx, store, rabbitURL)
+}
+
+// consumeRuns reads the scraper journal on its own connection.
+func consumeRuns(ctx context.Context, store *catalog.Store, rabbitURL config.RabbitURL) error {
+	conn, err := amqp.Dial(string(rabbitURL))
+	if err != nil {
+		return fmt.Errorf("connect rabbitmq for the journal: %w", err)
+	}
+	ch, err := conn.Channel()
+	if err != nil {
+		return errors.Join(fmt.Errorf("open journal channel: %w", err), conn.Close())
+	}
+	context.AfterFunc(ctx, func() {
+		if err := conn.Close(); err != nil {
+			slog.Debug("closing the journal connection failed", slog.Any("error", err))
+		}
+	})
+	go func() {
+		if err := catalog.ConsumeRuns(ctx, ch, store); err != nil {
+			slog.Error("scraper journal consumer stopped", slog.Any("error", err))
+		}
+	}()
 	return nil
 }
 

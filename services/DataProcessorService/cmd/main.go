@@ -47,7 +47,7 @@ func main() {
 
 	defer cleanup()
 
-	if err := startCatalog(ctx, app.Catalog); err != nil {
+	if err := startCatalog(ctx, app.Catalog, config.RabbitURL(cfg.RabbitURL)); err != nil {
 		logger.Error("failed to start the catalog api", slog.Any("error", err))
 		cleanup()
 		os.Exit(1)

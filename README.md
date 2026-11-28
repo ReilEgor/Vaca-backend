@@ -249,6 +249,7 @@ link and by title+company+location, versioned on change and archived after 30 da
 | GET | `/api/v1/catalog/vacancies` (`query`, `location`, `source`, `experience`, `work_format`, `skill`, `limit`, `offset`), `/{id}` | user |
 | POST/PATCH/DELETE | `/api/v1/catalog/vacancies[/{id}]`, GET `/{id}/history`, `/api/v1/catalog/stats` | manager |
 | POST | `/api/v1/catalog/archive` | admin |
+| GET | `/api/v1/catalog/runs` (`source`, `from`, `to`): scraper journal | manager |
 | GET | `/api/v1/analytics/{salary-trend,demand,hubs,formats}` (`skill`, `experience`, `location`, `months` or `from`/`to`) | public |
 | GET | `/api/v1/analytics/report` | manager |
 
@@ -260,3 +261,7 @@ The realm `vaca_realm` (roles, client `vaca_frontend` with PKCE, password policy
 
 `sh scripts/smoke.sh` (or `make smoke`) builds a separate stack on ports 18880-18882, creates test users and walks
 through the user, notification, catalog and billing flows. Telegram is not called: without a token it only logs.
+
+**Scraper reliability (ТЗ 4.1.3.4):** every request to the source is logged, network errors, 429 and 5xx are retried
+twice with backoff, pages without a title are recorded as parse errors, and a source with more than 70% errors within
+5 minutes is paused for 5 minutes. Each run is stored in the journal.

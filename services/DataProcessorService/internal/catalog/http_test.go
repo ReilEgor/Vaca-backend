@@ -14,6 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+
+	outPkg "github.com/ReilEgor/Vaca/pkg"
 )
 
 type fakeRepo struct {
@@ -37,10 +39,13 @@ func (f fakeRepo) Demand(context.Context, AnalyticsFilter, int) ([]Group, error)
 func (f fakeRepo) Hubs(context.Context, AnalyticsFilter) ([]Group, error)        { return nil, f.err }
 func (f fakeRepo) Formats(context.Context, AnalyticsFilter) ([]Group, error)     { return nil, f.err }
 func (f fakeRepo) Report(context.Context, AnalyticsFilter) (*Report, error)      { return &Report{}, f.err }
-func (f fakeRepo) Create(context.Context, Vacancy, string) (int64, error)        { return 1, f.err }
-func (f fakeRepo) Update(context.Context, int64, Edit, string) error             { return f.err }
-func (f fakeRepo) Delete(context.Context, int64) error                           { return f.err }
-func (f fakeRepo) ArchiveStale(context.Context, time.Time) (int64, error)        { return 2, f.err }
+func (f fakeRepo) Runs(context.Context, string, time.Time, time.Time) ([]outPkg.ScrapeRun, error) {
+	return nil, f.err
+}
+func (f fakeRepo) Create(context.Context, Vacancy, string) (int64, error) { return 1, f.err }
+func (f fakeRepo) Update(context.Context, int64, Edit, string) error      { return f.err }
+func (f fakeRepo) Delete(context.Context, int64) error                    { return f.err }
+func (f fakeRepo) ArchiveStale(context.Context, time.Time) (int64, error) { return 2, f.err }
 
 func call(t *testing.T, repo fakeRepo, role authkit.Role, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -70,6 +75,7 @@ func TestRoutes(t *testing.T) {
 		{http.MethodDelete, c + "/vacancies/1", "", authkit.RoleManager, 204},
 		{http.MethodGet, c + "/vacancies/1/history", "", authkit.RoleManager, 200},
 		{http.MethodGet, c + "/stats", "", authkit.RoleManager, 200},
+		{http.MethodGet, c + "/runs", "", authkit.RoleManager, 200},
 		{http.MethodPost, c + "/archive", `{"older_than_days":30}`, authkit.RoleAdmin, 200},
 		{http.MethodGet, "/api/v1/analytics/report", "", authkit.RoleManager, 200},
 	}
