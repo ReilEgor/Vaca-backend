@@ -1,4 +1,4 @@
-package auth
+package authkit
 
 import (
 	"context"
@@ -10,8 +10,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
 
 const testIssuer = "http://keycloak/realms/vaca"
@@ -51,8 +49,8 @@ func TestKeycloakVerifier(t *testing.T) {
 		got, vErr := v.Verify(ctx, sign(t, key, jwt.SigningMethodRS256, validClaims("offline_access", "manager")))
 
 		require.NoError(t, vErr)
-		assert.Equal(t, domain.Claims{
-			Subject: "user-1", Email: "a@b.c", Username: "ann", Role: domain.RoleManager,
+		assert.Equal(t, Claims{
+			Subject: "user-1", Email: "a@b.c", Username: "ann", Role: RoleManager,
 		}, got)
 	})
 
@@ -60,14 +58,14 @@ func TestKeycloakVerifier(t *testing.T) {
 		got, vErr := v.Verify(ctx, sign(t, key, jwt.SigningMethodRS256, validClaims("user", "ADMIN", "manager", "x")))
 
 		require.NoError(t, vErr)
-		assert.Equal(t, domain.RoleAdmin, got.Role)
+		assert.Equal(t, RoleAdmin, got.Role)
 	})
 
 	t.Run("no known role means user", func(t *testing.T) {
 		got, vErr := v.Verify(ctx, sign(t, key, jwt.SigningMethodRS256, validClaims("offline_access")))
 
 		require.NoError(t, vErr)
-		assert.Equal(t, domain.RoleUser, got.Role)
+		assert.Equal(t, RoleUser, got.Role)
 	})
 
 	t.Run("expired token is rejected", func(t *testing.T) {

@@ -5,7 +5,10 @@ package domain
 import (
 	context "context"
 
+	authkit "github.com/ReilEgor/Vaca/authkit"
+
 	domain "github.com/ReilEgor/Vaca/services/UserService/internal/domain"
+
 	mock "github.com/stretchr/testify/mock"
 
 	time "time"
@@ -17,7 +20,7 @@ type UserUsecase struct {
 }
 
 // Authenticate provides a mock function with given fields: ctx, claims
-func (_m *UserUsecase) Authenticate(ctx context.Context, claims domain.Claims) (*domain.Profile, error) {
+func (_m *UserUsecase) Authenticate(ctx context.Context, claims authkit.Claims) (*domain.Profile, error) {
 	ret := _m.Called(ctx, claims)
 
 	if len(ret) == 0 {
@@ -26,10 +29,10 @@ func (_m *UserUsecase) Authenticate(ctx context.Context, claims domain.Claims) (
 
 	var r0 *domain.Profile
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims) (*domain.Profile, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims) (*domain.Profile, error)); ok {
 		return rf(ctx, claims)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims) *domain.Profile); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims) *domain.Profile); ok {
 		r0 = rf(ctx, claims)
 	} else {
 		if ret.Get(0) != nil {
@@ -37,7 +40,7 @@ func (_m *UserUsecase) Authenticate(ctx context.Context, claims domain.Claims) (
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, domain.Claims) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Claims) error); ok {
 		r1 = rf(ctx, claims)
 	} else {
 		r1 = ret.Error(1)
@@ -47,7 +50,7 @@ func (_m *UserUsecase) Authenticate(ctx context.Context, claims domain.Claims) (
 }
 
 // BlockUser provides a mock function with given fields: ctx, actor, userID
-func (_m *UserUsecase) BlockUser(ctx context.Context, actor domain.Claims, userID string) error {
+func (_m *UserUsecase) BlockUser(ctx context.Context, actor authkit.Claims, userID string) error {
 	ret := _m.Called(ctx, actor, userID)
 
 	if len(ret) == 0 {
@@ -55,7 +58,7 @@ func (_m *UserUsecase) BlockUser(ctx context.Context, actor domain.Claims, userI
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims, string) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, string) error); ok {
 		r0 = rf(ctx, actor, userID)
 	} else {
 		r0 = ret.Error(0)
@@ -149,7 +152,7 @@ func (_m *UserUsecase) DeleteSubscription(ctx context.Context, userID string, id
 }
 
 // DeleteUser provides a mock function with given fields: ctx, actor, userID
-func (_m *UserUsecase) DeleteUser(ctx context.Context, actor domain.Claims, userID string) error {
+func (_m *UserUsecase) DeleteUser(ctx context.Context, actor authkit.Claims, userID string) error {
 	ret := _m.Called(ctx, actor, userID)
 
 	if len(ret) == 0 {
@@ -157,7 +160,7 @@ func (_m *UserUsecase) DeleteUser(ctx context.Context, actor domain.Claims, user
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims, string) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, string) error); ok {
 		r0 = rf(ctx, actor, userID)
 	} else {
 		r0 = ret.Error(0)
@@ -227,7 +230,7 @@ func (_m *UserUsecase) GetProfile(ctx context.Context, userID string) (*domain.P
 }
 
 // GetUser provides a mock function with given fields: ctx, actor, userID
-func (_m *UserUsecase) GetUser(ctx context.Context, actor domain.Role, userID string) (*domain.Profile, error) {
+func (_m *UserUsecase) GetUser(ctx context.Context, actor authkit.Role, userID string) (*domain.Profile, error) {
 	ret := _m.Called(ctx, actor, userID)
 
 	if len(ret) == 0 {
@@ -236,10 +239,10 @@ func (_m *UserUsecase) GetUser(ctx context.Context, actor domain.Role, userID st
 
 	var r0 *domain.Profile
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, string) (*domain.Profile, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, string) (*domain.Profile, error)); ok {
 		return rf(ctx, actor, userID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, string) *domain.Profile); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, string) *domain.Profile); ok {
 		r0 = rf(ctx, actor, userID)
 	} else {
 		if ret.Get(0) != nil {
@@ -247,7 +250,7 @@ func (_m *UserUsecase) GetUser(ctx context.Context, actor domain.Role, userID st
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, domain.Role, string) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Role, string) error); ok {
 		r1 = rf(ctx, actor, userID)
 	} else {
 		r1 = ret.Error(1)
@@ -287,7 +290,7 @@ func (_m *UserUsecase) IssueTelegramCode(ctx context.Context, userID string) (*d
 }
 
 // ListActivity provides a mock function with given fields: ctx, actor, userID, p
-func (_m *UserUsecase) ListActivity(ctx context.Context, actor domain.Role, userID string, p domain.Page) ([]domain.Activity, int64, error) {
+func (_m *UserUsecase) ListActivity(ctx context.Context, actor authkit.Role, userID string, p domain.Page) ([]domain.Activity, int64, error) {
 	ret := _m.Called(ctx, actor, userID, p)
 
 	if len(ret) == 0 {
@@ -297,10 +300,10 @@ func (_m *UserUsecase) ListActivity(ctx context.Context, actor domain.Role, user
 	var r0 []domain.Activity
 	var r1 int64
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, string, domain.Page) ([]domain.Activity, int64, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, string, domain.Page) ([]domain.Activity, int64, error)); ok {
 		return rf(ctx, actor, userID, p)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, string, domain.Page) []domain.Activity); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, string, domain.Page) []domain.Activity); ok {
 		r0 = rf(ctx, actor, userID, p)
 	} else {
 		if ret.Get(0) != nil {
@@ -308,13 +311,13 @@ func (_m *UserUsecase) ListActivity(ctx context.Context, actor domain.Role, user
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, domain.Role, string, domain.Page) int64); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Role, string, domain.Page) int64); ok {
 		r1 = rf(ctx, actor, userID, p)
 	} else {
 		r1 = ret.Get(1).(int64)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, domain.Role, string, domain.Page) error); ok {
+	if rf, ok := ret.Get(2).(func(context.Context, authkit.Role, string, domain.Page) error); ok {
 		r2 = rf(ctx, actor, userID, p)
 	} else {
 		r2 = ret.Error(2)
@@ -358,6 +361,36 @@ func (_m *UserUsecase) ListHistory(ctx context.Context, userID string, p domain.
 	}
 
 	return r0, r1, r2
+}
+
+// ListRecipients provides a mock function with given fields: ctx
+func (_m *UserUsecase) ListRecipients(ctx context.Context) ([]domain.Recipient, error) {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListRecipients")
+	}
+
+	var r0 []domain.Recipient
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context) ([]domain.Recipient, error)); ok {
+		return rf(ctx)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context) []domain.Recipient); ok {
+		r0 = rf(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Recipient)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = rf(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
 }
 
 // ListSaved provides a mock function with given fields: ctx, userID, p
@@ -428,7 +461,7 @@ func (_m *UserUsecase) ListSubscriptions(ctx context.Context, userID string) ([]
 }
 
 // ListUsers provides a mock function with given fields: ctx, actor, f
-func (_m *UserUsecase) ListUsers(ctx context.Context, actor domain.Role, f domain.UserFilter) ([]domain.Profile, int64, error) {
+func (_m *UserUsecase) ListUsers(ctx context.Context, actor authkit.Role, f domain.UserFilter) ([]domain.Profile, int64, error) {
 	ret := _m.Called(ctx, actor, f)
 
 	if len(ret) == 0 {
@@ -438,10 +471,10 @@ func (_m *UserUsecase) ListUsers(ctx context.Context, actor domain.Role, f domai
 	var r0 []domain.Profile
 	var r1 int64
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, domain.UserFilter) ([]domain.Profile, int64, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, domain.UserFilter) ([]domain.Profile, int64, error)); ok {
 		return rf(ctx, actor, f)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Role, domain.UserFilter) []domain.Profile); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Role, domain.UserFilter) []domain.Profile); ok {
 		r0 = rf(ctx, actor, f)
 	} else {
 		if ret.Get(0) != nil {
@@ -449,13 +482,13 @@ func (_m *UserUsecase) ListUsers(ctx context.Context, actor domain.Role, f domai
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, domain.Role, domain.UserFilter) int64); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Role, domain.UserFilter) int64); ok {
 		r1 = rf(ctx, actor, f)
 	} else {
 		r1 = ret.Get(1).(int64)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, domain.Role, domain.UserFilter) error); ok {
+	if rf, ok := ret.Get(2).(func(context.Context, authkit.Role, domain.UserFilter) error); ok {
 		r2 = rf(ctx, actor, f)
 	} else {
 		r2 = ret.Error(2)
@@ -501,7 +534,7 @@ func (_m *UserUsecase) SaveVacancy(ctx context.Context, userID string, v domain.
 }
 
 // SetPlan provides a mock function with given fields: ctx, actor, userID, plan, expiresAt
-func (_m *UserUsecase) SetPlan(ctx context.Context, actor domain.Claims, userID string, plan domain.Plan, expiresAt *time.Time) error {
+func (_m *UserUsecase) SetPlan(ctx context.Context, actor authkit.Claims, userID string, plan domain.Plan, expiresAt *time.Time) error {
 	ret := _m.Called(ctx, actor, userID, plan, expiresAt)
 
 	if len(ret) == 0 {
@@ -509,7 +542,7 @@ func (_m *UserUsecase) SetPlan(ctx context.Context, actor domain.Claims, userID 
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims, string, domain.Plan, *time.Time) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, string, domain.Plan, *time.Time) error); ok {
 		r0 = rf(ctx, actor, userID, plan, expiresAt)
 	} else {
 		r0 = ret.Error(0)
@@ -519,7 +552,7 @@ func (_m *UserUsecase) SetPlan(ctx context.Context, actor domain.Claims, userID 
 }
 
 // UnblockUser provides a mock function with given fields: ctx, actor, userID
-func (_m *UserUsecase) UnblockUser(ctx context.Context, actor domain.Claims, userID string) error {
+func (_m *UserUsecase) UnblockUser(ctx context.Context, actor authkit.Claims, userID string) error {
 	ret := _m.Called(ctx, actor, userID)
 
 	if len(ret) == 0 {
@@ -527,7 +560,7 @@ func (_m *UserUsecase) UnblockUser(ctx context.Context, actor domain.Claims, use
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, domain.Claims, string) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, string) error); ok {
 		r0 = rf(ctx, actor, userID)
 	} else {
 		r0 = ret.Error(0)

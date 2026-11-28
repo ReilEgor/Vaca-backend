@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/gin-gonic/gin"
 
-	"github.com/ReilEgor/Vaca/services/UserService/internal/auth"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
 
@@ -35,7 +35,7 @@ func requestLogger(logger *slog.Logger) gin.HandlerFunc {
 
 // authenticate verifies the bearer token, registers the profile on the first call and
 // rejects blocked accounts. On success the claims and the profile are put into the context.
-func authenticate(verifier auth.Verifier, uc domain.UserUsecase) gin.HandlerFunc {
+func authenticate(verifier authkit.Verifier, uc domain.UserUsecase) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		if !ok || strings.TrimSpace(token) == "" {

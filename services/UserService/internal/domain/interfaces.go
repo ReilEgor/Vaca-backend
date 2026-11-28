@@ -36,6 +36,9 @@ type UserUsecase interface {
 	ConfirmTelegramLink(ctx context.Context, code string, chatID int64) error
 	UnlinkTelegram(ctx context.Context, userID string) error
 
+	// ListRecipients returns the active users with a linked Telegram chat, for the NotificationService.
+	ListRecipients(ctx context.Context) ([]Recipient, error)
+
 	ListUsers(ctx context.Context, actor Role, f UserFilter) ([]Profile, int64, error)
 	GetUser(ctx context.Context, actor Role, userID string) (*Profile, error)
 	ListActivity(ctx context.Context, actor Role, userID string, p Page) ([]Activity, int64, error)
@@ -94,6 +97,7 @@ type TelegramRepository interface {
 	ConsumeCode(ctx context.Context, code string, now time.Time) (userID string, err error)
 	Link(ctx context.Context, userID string, chatID int64) error
 	Unlink(ctx context.Context, userID string) error
+	ListRecipients(ctx context.Context) ([]Recipient, error)
 }
 
 // ActivityRepository stores the audit trail.

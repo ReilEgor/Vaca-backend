@@ -335,3 +335,12 @@ func (s *Server) confirmTelegramLink(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+func (s *Server) listRecipients(c *gin.Context) {
+	items, err := s.uc.ListRecipients(c.Request.Context())
+	if err != nil {
+		s.respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, listResponse[domain.Recipient]{Items: items, Total: int64(len(items))})
+}

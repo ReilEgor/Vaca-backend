@@ -85,6 +85,54 @@ func (r *TelegramRepository) Unlink(ctx context.Context, userID string) error {
 	return ensureAffected(tag, domain.ErrUserNotFound)
 }
 
+// Users without saved settings come back with an empty frequency; the use case fills the defaults.
+// An expired paid plan is reported as the default one.
+const listRecipientsQuery = `
+SELECT p.id, p.display_name, p.telegram_chat_id,
+       CASE WHEN p.plan = 'pro' AND (p.plan_expires_at IS NULL OR p.plan_expires_at > NOW())
+            THEN 'pro' ELSE 'default' END,
+       COALESCE(s.frequency, ''), COALESCE(s.types, '{}'), COALESCE(s.muted, FALSE), s.muted_until,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'keyword', f.keyword, 'location', f.location,
+                                                     'min_salary', f.min_salary, 'is_active', f.is_active))
+                 FROM user_subscriptions f WHERE f.user_id = p.id AND f.is_active), '[]'::jsonb)
+FROM user_profiles p
+LEFT JOIN user_notification_settings s ON s.user_id = p.id
+WHERE p.status = 'active' AND p.telegram_chat_id IS NOT NULL
+ORDER BY p.id`
+
+// ListRecipients returns the active users with a linked chat, their settings and active subscriptions.
+func (r *TelegramRepository) ListRecipients(ctx context.Context) ([]domain.Recipient, error) {
+	rows, err := r.db.Query(ctx, listRecipientsQuery)
+	if err != nil {
+		return nil, fmt.Errorf("list recipients: %w", err)
+	}
+	defer rows.Close()
+
+	out := []domain.Recipient{}
+	for rows.Next() {
+		var (
+			rec   domain.Recipient
+			types []string
+			subs  []byte
+		)
+		if err = rows.Scan(&rec.UserID, &rec.DisplayName, &rec.ChatID, &rec.Plan, &rec.Settings.Frequency,
+			&types, &rec.Settings.Muted, &rec.Settings.MutedUntil, &subs); err != nil {
+			return nil, fmt.Errorf("scan recipient: %w", err)
+		}
+		for _, t := range types {
+			rec.Settings.Types = append(rec.Settings.Types, domain.NotificationType(t))
+		}
+		if err = json.Unmarshal(subs, &rec.Subscriptions); err != nil {
+			return nil, fmt.Errorf("unmarshal subscriptions: %w", err)
+		}
+		out = append(out, rec)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read recipients: %w", err)
+	}
+	return out, nil
+}
+
 // ActivityRepository stores the audit trail in user_activity.
 type ActivityRepository struct {
 	db *pgxpool.Pool

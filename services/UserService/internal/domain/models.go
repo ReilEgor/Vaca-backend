@@ -1,31 +1,21 @@
 // Package domain holds the entities, errors and ports of the UserService.
 package domain
 
-import "time"
+import (
+	"time"
+
+	"github.com/ReilEgor/Vaca/authkit"
+)
 
 // Role is an access level taken from the Keycloak realm roles of the JWT.
-type Role string
+type Role = authkit.Role
 
 // Roles known to the system (ТЗ 4.1.2: user, manager, admin).
 const (
-	RoleUser    Role = "user"
-	RoleManager Role = "manager"
-	RoleAdmin   Role = "admin"
+	RoleUser    = authkit.RoleUser
+	RoleManager = authkit.RoleManager
+	RoleAdmin   = authkit.RoleAdmin
 )
-
-// Rank orders roles so that a higher role includes the rights of a lower one.
-func (r Role) Rank() int {
-	switch r {
-	case RoleAdmin:
-		return 3
-	case RoleManager:
-		return 2
-	case RoleUser:
-		return 1
-	default:
-		return 0
-	}
-}
 
 // Plan is a tariff plan of a user (ТЗ 4.1.6).
 type Plan string
@@ -79,12 +69,7 @@ func (t NotificationType) Valid() bool {
 }
 
 // Claims is the identity extracted from a verified JWT.
-type Claims struct {
-	Subject  string
-	Email    string
-	Username string
-	Role     Role
-}
+type Claims = authkit.Claims
 
 // Profile is the account of a person; its ID is the Keycloak subject.
 type Profile struct {
@@ -203,6 +188,16 @@ const (
 type Page struct {
 	Limit  int
 	Offset int
+}
+
+// Recipient is everything the NotificationService needs to decide what to send to a user.
+type Recipient struct {
+	UserID        string               `json:"user_id"`
+	DisplayName   string               `json:"display_name"`
+	ChatID        int64                `json:"chat_id"`
+	Plan          Plan                 `json:"plan"`
+	Settings      NotificationSettings `json:"settings"`
+	Subscriptions []Subscription       `json:"subscriptions"`
 }
 
 // UserFilter narrows the admin list of users.

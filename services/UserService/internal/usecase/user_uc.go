@@ -433,6 +433,20 @@ func generateCode() (string, error) {
 	return string(buf), nil
 }
 
+// ListRecipients returns everyone a Telegram message can be delivered to.
+func (u *UserInteractor) ListRecipients(ctx context.Context) ([]domain.Recipient, error) {
+	recipients, err := u.Telegram.ListRecipients(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list recipients: %w", err)
+	}
+	for i := range recipients {
+		if recipients[i].Settings.Frequency == "" {
+			recipients[i].Settings = *defaultSettings(recipients[i].UserID)
+		}
+	}
+	return recipients, nil
+}
+
 // ListUsers is the admin/manager list of accounts; a manager sees only ordinary users.
 func (u *UserInteractor) ListUsers(
 	ctx context.Context, actor domain.Role, f domain.UserFilter,

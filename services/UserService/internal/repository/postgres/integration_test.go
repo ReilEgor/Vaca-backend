@@ -291,6 +291,27 @@ func TestRepositories(t *testing.T) {
 		require.ErrorIs(t, tg.Link(ctx, "ghost", 1), domain.ErrUserNotFound)
 	})
 
+	t.Run("recipients are active linked users with their active filters", func(t *testing.T) {
+		require.NoError(t, profiles.SetStatus(ctx, "ann", domain.StatusActive))
+		require.NoError(t, tg.Link(ctx, "bob", 901))
+		_, err := prefs.CreateSubscription(ctx,
+			domain.Subscription{UserID: "bob", Keyword: "kotlin", MinSalary: 100, IsActive: true})
+		require.NoError(t, err)
+
+		got, err := tg.ListRecipients(ctx)
+
+		require.NoError(t, err)
+		require.Len(t, got, 1, "users without a chat are skipped")
+		assert.Equal(t, "bob", got[0].UserID)
+		assert.EqualValues(t, 901, got[0].ChatID)
+		assert.Equal(t, domain.PlanDefault, got[0].Plan)
+		assert.Equal(t, domain.FrequencyHourly, got[0].Settings.Frequency)
+		require.Len(t, got[0].Subscriptions, 1, "inactive filters are left out")
+		assert.Equal(t, "kotlin", got[0].Subscriptions[0].Keyword)
+		assert.Equal(t, 100, got[0].Subscriptions[0].MinSalary)
+		assert.True(t, got[0].Subscriptions[0].IsActive)
+	})
+
 	t.Run("activity trail survives account deletion", func(t *testing.T) {
 		require.NoError(t, activity.Add(ctx, domain.Activity{
 			UserID: "ann", ActorID: "bob", Action: domain.ActionBlocked, Meta: map[string]any{"reason": "spam"},
