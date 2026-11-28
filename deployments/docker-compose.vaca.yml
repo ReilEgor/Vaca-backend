@@ -1,6 +1,12 @@
 # Services added for the course work, kept apart from docker-compose.yml. Run both files together:
 #   docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build
 services:
+  # Imports the realm on the first start; an existing realm is left untouched.
+  keycloak:
+    command: start-dev --import-realm
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
   nginx:
     volumes:
       - ../nginx/nginx.vaca.conf:/etc/nginx/nginx.conf:ro
