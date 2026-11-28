@@ -42,3 +42,10 @@ jobs:
           version: v2.12.1
           working-directory: services/DataProcessorService
           args: --timeout=5m --build-tags integration ./internal/catalog/...
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Full stack with a real Keycloak
+        run: sh scripts/smoke.sh

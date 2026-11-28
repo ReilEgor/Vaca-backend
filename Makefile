@@ -3,7 +3,7 @@
 LINTED_MODULES := authkit dbkit services/UserService services/NotificationService services/PaymentService
 # DataProcessorService is linted only in internal/catalog; its older packages are not clean yet.
 
-.PHONY: fmt fmt-check lint unit integration generate
+.PHONY: smoke fmt fmt-check lint unit integration generate
 
 fmt: ## Format the code
 	@for m in $(LINTED_MODULES); do (cd $$m && golangci-lint fmt) || exit 1; done
@@ -23,3 +23,6 @@ integration: ## Repository tests on a real PostgreSQL (needs Docker)
 generate: ## Regenerate wire code and mocks
 	cd services/UserService/cmd && wire
 	cd services/UserService && go generate ./...
+
+smoke: ## Full stack on Docker Compose with Keycloak (needs Docker)
+	sh scripts/smoke.sh

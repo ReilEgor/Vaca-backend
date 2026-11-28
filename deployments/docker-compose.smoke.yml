@@ -1,0 +1,112 @@
+# Self-contained stack for scripts/smoke.sh: throwaway data, no fixed host ports of the main stack.
+name: vaca-smoke
+
+x-auth: &auth
+  KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/vaca_realm/protocol/openid-connect/certs
+  KEYCLOAK_ISSUER: http://localhost:18881/realms/vaca_realm
+  INTERNAL_TOKEN: smoke-internal-token
+  HTTP_PORT: "8080"
+
+x-db: &db postgres://vaca:vaca@postgres:5432/vaca?sslmode=disable
+x-rabbit: &rabbit amqp://guest:guest@rabbitmq:5672/
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: vaca, POSTGRES_PASSWORD: vaca, POSTGRES_DB: vaca }
+    healthcheck: { test: [ "CMD-SHELL", "pg_isready -U vaca -d vaca" ], interval: 3s, retries: 20 }
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports: [ "127.0.0.1:18882:15672" ]
+    healthcheck: { test: [ "CMD", "rabbitmq-diagnostics", "-q", "check_running" ], interval: 5s, retries: 30 }
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass smoke
+    healthcheck: { test: [ "CMD", "redis-cli", "-a", "smoke", "ping" ], interval: 3s, retries: 20 }
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health" ]
+      interval: 5s
+      retries: 40
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: smoke-admin
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+    ports: [ "127.0.0.1:18881:8080" ]
+    volumes: [ "./keycloak:/opt/keycloak/data/import:ro" ]
+
+  state-service:
+    build: { context: .., dockerfile: services/StateService/Dockerfile }
+    environment: { REDIS_HOST: redis, REDIS_PORT: "6379", REDIS_PASSWORD: smoke, GRPC_PORT: "50051" }
+    depends_on: { redis: { condition: service_healthy } }
+
+  search-service:
+    build: { context: .., dockerfile: services/SearchService/Dockerfile }
+    environment: { GRPC_PORT: "50051", ELASTICSEARCH_URL: "http://elasticsearch:9200" }
+    depends_on: { elasticsearch: { condition: service_healthy } }
+
+  user-service:
+    build: { context: .., dockerfile: services/UserService/Dockerfile }
+    restart: on-failure
+    environment:
+      <<: *auth
+      USER_DB_SOURCE: *db
+    depends_on: { postgres: { condition: service_healthy } }
+
+  notification-service:
+    build: { context: .., dockerfile: services/NotificationService/Dockerfile }
+    restart: on-failure
+    environment:
+      <<: *auth
+      NOTIFICATION_DB_SOURCE: *db
+      RABBIT_URL: *rabbit
+      NOTIFICATION_QUEUE: notification_queue
+      USER_SERVICE_URL: http://user-service:8080
+      TELEGRAM_WEBHOOK_SECRET: smoke-webhook
+      NOTIFY_INTERVAL: 2s
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  payment-service:
+    build: { context: .., dockerfile: services/PaymentService/Dockerfile }
+    restart: on-failure
+    environment:
+      <<: *auth
+      PAYMENT_DB_SOURCE: *db
+      USER_SERVICE_URL: http://user-service:8080
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
+      BILLING_JOB_INTERVAL: 3s
+    depends_on: { postgres: { condition: service_healthy } }
+
+  dataprocessor-service:
+    build: { context: .., dockerfile: services/DataProcessorService/Dockerfile }
+    restart: on-failure
+    environment:
+      <<: *auth
+      DB_SOURCE: *db
+      RABBIT_URL: *rabbit
+      NOTIFICATION_QUEUE: notification_queue
+      STATE_SERVICE_ADDRESS: state-service:50051
+      SEARCH_SERVICE_ADDRESS: search-service:50051
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes: [ "../nginx/nginx.vaca.conf:/etc/nginx/nginx.conf:ro" ]
+    ports: [ "127.0.0.1:18880:80" ]

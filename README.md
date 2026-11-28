@@ -251,3 +251,12 @@ link and by title+company+location, versioned on change and archived after 30 da
 | POST | `/api/v1/catalog/archive` | admin |
 | GET | `/api/v1/analytics/{salary-trend,demand,hubs,formats}` (`skill`, `experience`, `location`, `months` or `from`/`to`) | public |
 | GET | `/api/v1/analytics/report` | manager |
+
+## Keycloak and the smoke test
+
+The realm `vaca_realm` (roles, client `vaca_frontend` with PKCE, password policy, lockout after 5 failed logins,
+30-minute idle session, 15-minute password reset link) is imported from `deployments/keycloak/` by
+`docker-compose.vaca.yml`. Assign `manager` / `admin` roles in the Keycloak console.
+
+`sh scripts/smoke.sh` (or `make smoke`) builds a separate stack on ports 18880-18882, creates test users and walks
+through the user, notification, catalog and billing flows. Telegram is not called: without a token it only logs.
