@@ -31,6 +31,7 @@ type Reader interface {
 	Search(ctx context.Context, f Filter) ([]Item, int64, error)
 	History(ctx context.Context, id int64) ([]Change, error)
 	Stats(ctx context.Context) ([]SourceStats, error)
+	Runs(ctx context.Context, source string, from, to time.Time) ([]outPkg.ScrapeRun, error)
 	SalaryTrend(ctx context.Context, f AnalyticsFilter) ([]TrendPoint, error)
 	Demand(ctx context.Context, f AnalyticsFilter, limit int) ([]Group, error)
 	Hubs(ctx context.Context, f AnalyticsFilter) ([]Group, error)
@@ -84,6 +85,7 @@ func NewHandler(repo Repository, rates Rates, verifier authkit.Verifier) http.Ha
 	manager.DELETE("/vacancies/:id", a.remove)
 	manager.GET("/vacancies/:id/history", a.history)
 	manager.GET("/stats", a.stats)
+	manager.GET("/runs", a.runs)
 
 	cat.POST("/archive", ginauth.RequireRole(authkit.RoleAdmin), a.archive)
 	return r
@@ -228,6 +230,14 @@ func (a *api) history(c *gin.Context) {
 func (a *api) stats(c *gin.Context) {
 	stats, err := a.repo.Stats(c.Request.Context())
 	respond(c, http.StatusOK, gin.H{"items": stats}, err)
+}
+
+// runs is the scraper journal of a period (ТЗ 4.1.3.2).
+func (a *api) runs(c *gin.Context) {
+	if f, ok := a.filter(c); ok {
+		items, err := a.repo.Runs(c.Request.Context(), c.Query("source"), f.From, f.To)
+		respond(c, http.StatusOK, gin.H{"items": items}, err)
+	}
 }
 
 func (a *api) archive(c *gin.Context) {

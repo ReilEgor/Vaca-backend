@@ -144,3 +144,25 @@ func TestMigrationsAreRepeatableOnAHandMadeSchema(t *testing.T) {
 
 	require.NoError(t, dbkit.Migrate(ctx, store.db, Schema))
 }
+
+func TestScrapeRuns(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	run := outPkg.ScrapeRun{
+		ID: uuid.New(), TaskID: uuid.New(), Source: "dou.ua", Status: outPkg.RunPartial, Requests: 3,
+		Found: 2, Errors: []string{"boom"}, StartedAt: now, FinishedAt: now,
+	}
+	require.NoError(t, store.SaveRun(ctx, run))
+	require.NoError(t, store.SaveRun(ctx, run), "a redelivery is ignored")
+
+	got, err := store.Runs(ctx, "", now.Add(-time.Hour), now.Add(time.Hour))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, []string{"boom"}, got[0].Errors)
+	assert.Equal(t, 2, got[0].Found)
+
+	none, err := store.Runs(ctx, "djinni.co", now.Add(-time.Hour), now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, none)
+}

@@ -20,6 +20,7 @@ type TaskSubscriber interface {
 //go:generate mockery --name ResultPublisher --output ../mocks/domain --outpkg domain --case=underscore
 type ResultPublisher interface {
 	PublishResults(ctx context.Context, vacancy outPkg.ScrapeResult) error
+	PublishRun(ctx context.Context, run outPkg.ScrapeRun) error
 }
 
 //go:generate mockery --name SourceRepository --output ../mocks/domain --outpkg domain --case=underscore
