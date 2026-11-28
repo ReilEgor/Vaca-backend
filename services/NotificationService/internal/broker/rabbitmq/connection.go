@@ -1,14 +1,19 @@
+// Package rabbitmq consumes the notification queue.
 package rabbitmq
 
 import (
+	"fmt"
 	"log/slog"
 	"net/url"
 
-	"github.com/ReilEgor/Vaca/services/NotificationService/internal/config"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-func NewRabbitMQConn(url config.RabbitMQURL) (*amqp.Connection, func(), error) {
+// URL is the AMQP connection string.
+type URL string
+
+// NewRabbitMQConn dials the broker and returns the connection with its cleanup function.
+func NewRabbitMQConn(url URL) (*amqp.Connection, func(), error) {
 	logger := slog.With(slog.String("component", "rabbitmqConnector"))
 	connection, err := amqp.Dial(string(url))
 	if err != nil {
@@ -16,7 +21,7 @@ func NewRabbitMQConn(url config.RabbitMQURL) (*amqp.Connection, func(), error) {
 			slog.Any("error", err),
 			slog.String("url", maskRabbitURL(string(url))),
 		)
-		return nil, func() {}, err
+		return nil, func() {}, fmt.Errorf("dial rabbitmq: %w", err)
 	}
 
 	logger.Info("successful connection to RabbitMQ",
@@ -33,12 +38,13 @@ func NewRabbitMQConn(url config.RabbitMQURL) (*amqp.Connection, func(), error) {
 	return connection, cleanup, nil
 }
 
+// NewRabbitMQChannel opens a channel and returns it with its cleanup function.
 func NewRabbitMQChannel(conn *amqp.Connection) (*amqp.Channel, func(), error) {
 	logger := slog.With(slog.String("component", "rabbitmqChannel"))
 	ch, err := conn.Channel()
 	if err != nil {
 		logger.Error("failed to open rabbitmq channel", slog.Any("error", err))
-		return nil, func() {}, err
+		return nil, func() {}, fmt.Errorf("open channel: %w", err)
 	}
 
 	logger.Debug("rabbitmq channel opened")

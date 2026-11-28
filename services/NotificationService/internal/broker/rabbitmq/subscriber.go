@@ -3,87 +3,103 @@ package rabbitmq
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	outPkg "github.com/ReilEgor/Vaca/pkg"
-	"github.com/ReilEgor/Vaca/services/NotificationService/internal/config"
-	"github.com/ReilEgor/Vaca/services/NotificationService/internal/domain"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-type NotificationSubscriber struct {
-	ch        *amqp.Channel
-	logger    *slog.Logger
-	usecase   domain.NotificationUsecase
-	queueName config.SubscriberQueueName
+const (
+	// deadLetterSuffix names the queue where unreadable messages are parked (ТЗ 4.2).
+	deadLetterSuffix = ".dlq"
+	redeliveryDelay  = 5 * time.Second
+	prefetch         = 1
+)
+
+// Handler processes one batch of scraped vacancies.
+type Handler func(ctx context.Context, result outPkg.ScrapeResult) error
+
+// Subscriber consumes the notification queue.
+type Subscriber struct {
+	ch     *amqp.Channel
+	queue  string
+	handle Handler
+	delay  time.Duration
+	logger *slog.Logger
 }
 
-func NewNotificationSubscriber(
-	ch *amqp.Channel,
-	uc domain.NotificationUsecase,
-	qName config.SubscriberQueueName,
-) *NotificationSubscriber {
-	return &NotificationSubscriber{
-		ch:        ch,
-		logger:    slog.With(slog.String("component", "notificationSubscriber")),
-		usecase:   uc,
-		queueName: qName,
+// NewSubscriber builds a consumer of the queue.
+func NewSubscriber(ch *amqp.Channel, queue string, handle Handler) *Subscriber {
+	return &Subscriber{
+		ch: ch, queue: queue, handle: handle, delay: redeliveryDelay,
+		logger: slog.With(slog.String("component", "subscriber")),
 	}
 }
 
-func (s *NotificationSubscriber) Listen(ctx context.Context) error {
-	_, err := s.ch.QueueDeclare(string(s.queueName), true, false, false, false, nil)
-	if err != nil {
-		s.logger.Error(domain.FailedToDeclareQueue.Error(),
-			slog.String("queueName", string(s.queueName)),
-			slog.Any("error", err),
-		)
-		return err
+// Listen consumes until the context is canceled; a closed channel is an error so the process restarts.
+func (s *Subscriber) Listen(ctx context.Context) error {
+	for _, q := range []string{s.queue, s.queue + deadLetterSuffix} {
+		if _, err := s.ch.QueueDeclare(q, true, false, false, false, nil); err != nil {
+			return fmt.Errorf("declare queue %s: %w", q, err)
+		}
 	}
-	msgs, err := s.ch.Consume(string(s.queueName), "", false, false, false, false, nil)
-	if err != nil {
-		s.logger.Error(domain.FailedToConsumeFromQueue.Error(),
-			slog.String("queueName", string(s.queueName)),
-			slog.Any("error", err),
-		)
-		return err
+	if err := s.ch.Qos(prefetch, 0, false); err != nil {
+		return fmt.Errorf("set prefetch: %w", err)
 	}
-
-	s.logger.Debug("started listening", slog.String("queue", string(s.queueName)))
-
+	msgs, err := s.ch.ConsumeWithContext(ctx, s.queue, "", false, false, false, false, nil)
+	if err != nil {
+		return fmt.Errorf("consume: %w", err)
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			s.logger.Info("stopping subscriber due to context cancellation")
 			return nil
 		case msg, ok := <-msgs:
 			if !ok {
-				s.logger.Warn("message channel closed, stopping subscriber")
-				return nil
-			}
-
-			var message outPkg.ScrapeResult
-			if err := json.Unmarshal(msg.Body, &message); err != nil {
-				s.logger.Error("failed to unmarshal message",
-					slog.Any("error", err),
-				)
-
-				err := msg.Nack(false, false)
-				if err != nil {
-					s.logger.Error(domain.FailedToNeckMessages.Error(), slog.Any("error", err))
-					return fmt.Errorf("%w:%v", domain.FailedToNeckMessages, err)
+				if ctx.Err() != nil {
+					return nil //nolint:nilerr // a canceled context is a normal shutdown.
 				}
-
-				continue
+				return errors.New("the delivery channel was closed")
 			}
-			err := s.usecase.SendNotification(ctx, message)
-			if err != nil {
+			if err = s.process(ctx, msg); err != nil {
 				return err
-			}
-			if err := msg.Ack(false); err != nil {
-				s.logger.Error("failed to ack message", slog.Any("error", err))
 			}
 		}
 	}
+}
+
+// process acknowledges only after the work is stored, so a crash never loses a message.
+func (s *Subscriber) process(ctx context.Context, msg amqp.Delivery) error {
+	var result outPkg.ScrapeResult
+	if err := json.Unmarshal(msg.Body, &result); err != nil {
+		s.logger.Error("unreadable message moved to the dead letter queue", slog.Any("error", err))
+		if err = s.ch.PublishWithContext(ctx, "", s.queue+deadLetterSuffix, false, false, amqp.Publishing{
+			DeliveryMode: amqp.Persistent, ContentType: msg.ContentType, Body: msg.Body,
+		}); err != nil {
+			return fmt.Errorf("publish dead letter: %w", err)
+		}
+		return ack(msg)
+	}
+	if err := s.handle(ctx, result); err != nil {
+		s.logger.Warn("message will be redelivered", slog.Any("error", err))
+		select {
+		case <-ctx.Done():
+		case <-time.After(s.delay):
+		}
+		if err = msg.Nack(false, true); err != nil {
+			return fmt.Errorf("nack: %w", err)
+		}
+		return nil
+	}
+	return ack(msg)
+}
+
+func ack(msg amqp.Delivery) error {
+	if err := msg.Ack(false); err != nil {
+		return fmt.Errorf("ack: %w", err)
+	}
+	return nil
 }

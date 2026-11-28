@@ -1,17 +1,17 @@
 FROM golang:1.25-alpine AS builder
 
-WORKDIR /app
-
-COPY services/NotificationService/go.mod ./services/NotificationService/
-COPY pkg/go.mod pkg/go.sum ./pkg/
-
+ENV GOWORK=off
 WORKDIR /app/services/NotificationService
+
+# Local modules are referenced with replace directives.
+COPY authkit/ /app/authkit/
+COPY dbkit/ /app/dbkit/
+COPY pkg/ /app/pkg/
+COPY services/NotificationService/go.mod services/NotificationService/go.sum ./
 RUN go mod download
 
-WORKDIR /app
-COPY . .
-
-RUN go build -o /notification_service-app ./services/NotificationService/cmd
+COPY services/NotificationService/ ./
+RUN CGO_ENABLED=0 go build -o /notification_service-app ./cmd
 
 FROM alpine:latest
 

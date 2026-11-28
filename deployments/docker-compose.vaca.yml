@@ -1,0 +1,50 @@
+# Services added for the course work, kept apart from docker-compose.yml. Run both files together:
+#   docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build
+services:
+  nginx:
+    volumes:
+      - ../nginx/nginx.vaca.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - user-service
+      - notification-service
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: services/UserService/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://localhost:8080/health" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    environment:
+      - HTTP_PORT=8080
+      - USER_DB_SOURCE=${USER_DB_URL}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+
+  notification-service:
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    environment:
+      - HTTP_PORT=8080
+      - RABBIT_URL=${RABBIT_URL}
+      - NOTIFICATION_QUEUE=${NOTIFICATION_QUEUE}
+      - NOTIFICATION_DB_SOURCE=${USER_DB_URL}
+      - USER_SERVICE_URL=http://user-service:8080
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
