@@ -1,6 +1,7 @@
 # Checks for the modules that follow the lint rules (.golangci.yml). Run from Git Bash on Windows.
 # Add a module to LINTED_MODULES once it is clean under the linter.
 LINTED_MODULES := authkit dbkit services/UserService services/NotificationService services/PaymentService
+# DataProcessorService is linted only in internal/catalog; its older packages are not clean yet.
 
 .PHONY: fmt fmt-check lint unit integration generate
 

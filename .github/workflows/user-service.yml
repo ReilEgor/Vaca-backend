@@ -34,3 +34,11 @@ jobs:
         run: make unit
       - name: Integration tests (PostgreSQL in Testcontainers)
         run: make integration
+      - name: Catalog SQL on PostgreSQL
+        run: cd services/DataProcessorService && go test -race -count=1 -tags integration ./internal/catalog/
+      - name: Lint the catalog package
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.1
+          working-directory: services/DataProcessorService
+          args: --timeout=5m --build-tags integration ./internal/catalog/...

@@ -8,16 +8,15 @@ package main
 
 import (
 	"context"
-	"log/slog"
-
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/broker/rabbitmq"
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/catalog"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/domain"
-	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/repository/postgres"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/transport/searchClient"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/transport/stateClient"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/usecase"
 	"github.com/google/wire"
+	"log/slog"
 )
 
 import (
@@ -28,11 +27,16 @@ import (
 
 func InitializeApp(ctx context.Context, dsn string, rabbitURL config.RabbitURL, qSubscriberName config.SubscriberQueueName, logger *slog.Logger, stateClientAddr config.StateClientAddr, searchClientAddr config.SearchClientAddr, qPublisherName config.PublisherQueueName) (*App, func(), error) {
 	stateClientStateClient := stateClient.NewStateClient(stateClientAddr)
-	pool, cleanup, err := postgres.NewPostgresDB(ctx, dsn)
+	pool, cleanup, err := newPool(ctx, dsn)
 	if err != nil {
 		return nil, nil, err
 	}
-	vacancyRepository := postgres.NewVacancyRepository(pool)
+	rates, err := newRates()
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	store := catalog.NewStore(pool, rates)
 	searchClientSearchClient := searchClient.NewSearchClient(searchClientAddr)
 	connection, cleanup2, err := rabbitmq.NewRabbitMQConn(rabbitURL)
 	if err != nil {
@@ -46,13 +50,14 @@ func InitializeApp(ctx context.Context, dsn string, rabbitURL config.RabbitURL, 
 		return nil, nil, err
 	}
 	dataPublisher := rabbitmq.NewDataPublisher(channel, qPublisherName)
-	dataProcessorInteractor := usecase.NewDataProcessorInteractor(stateClientStateClient, vacancyRepository, searchClientSearchClient, dataPublisher)
+	dataProcessorInteractor := usecase.NewDataProcessorInteractor(stateClientStateClient, store, searchClientSearchClient, dataPublisher)
 	dataSubscriber := rabbitmq.NewTaskSubscriber(channel, dataProcessorInteractor, logger, qSubscriberName)
 	app := &App{
 		Logic:      dataProcessorInteractor,
-		Repository: vacancyRepository,
+		Repository: store,
 		Subscriber: dataSubscriber,
 		SearchRepo: searchClientSearchClient,
+		Catalog:    store,
 	}
 	return app, func() {
 		cleanup3()
@@ -67,7 +72,10 @@ var UsecaseSet = wire.NewSet(usecase.NewDataProcessorInteractor, wire.Bind(new(d
 
 var BrokerSet = wire.NewSet(rabbitmq.NewRabbitMQConn, rabbitmq.NewRabbitMQChannel, rabbitmq.NewTaskSubscriber, rabbitmq.NewDataPublisher, wire.Bind(new(domain.DataPublisher), new(*rabbitmq.DataPublisher)), wire.Bind(new(domain.DataSubscriber), new(*rabbitmq.DataSubscriber)))
 
-var RepositorySet = wire.NewSet(postgres.NewPostgresDB, postgres.NewVacancyRepository)
+var RepositorySet = wire.NewSet(
+	newPool,
+	newRates, catalog.NewStore, wire.Bind(new(domain.VacancyRepository), new(*catalog.Store)),
+)
 
 var SearchClientSet = wire.NewSet(searchClient.NewSearchClient, wire.Bind(new(domain.SearchRepository), new(*searchClient.SearchClient)))
 
@@ -78,4 +86,5 @@ type App struct {
 	Repository domain.VacancyRepository
 	Subscriber domain.DataSubscriber
 	SearchRepo domain.SearchRepository
+	Catalog    *catalog.Store
 }

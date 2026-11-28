@@ -8,6 +8,7 @@ services:
       - user-service
       - notification-service
       - payment-service
+      - dataprocessor-service
 
   user-service:
     build:
@@ -66,5 +67,10 @@ services:
       - USER_SERVICE_URL=http://user-service:8080
       - NOTIFICATION_SERVICE_URL=http://notification-service:8080
       - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
+      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
+
+  dataprocessor-service:
+    environment:
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
