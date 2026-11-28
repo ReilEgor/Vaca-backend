@@ -24,6 +24,7 @@ require (
 	github.com/MicahParks/jwkset v0.11.4 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ReilEgor/Vaca/authkit v0.0.0
+	github.com/ReilEgor/Vaca/dbkit v0.0.0
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
@@ -114,3 +115,5 @@ require (
 )
 
 replace github.com/ReilEgor/Vaca/authkit => ../../authkit
+
+replace github.com/ReilEgor/Vaca/dbkit => ../../dbkit

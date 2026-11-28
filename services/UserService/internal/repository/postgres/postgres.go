@@ -3,55 +3,29 @@ package postgres
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net/url"
-	"time"
 
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const (
-	maxConns        = 20
-	maxConnIdleTime = 30 * time.Second
-	healthCheck     = time.Minute
-)
+//go:embed migrations/*.up.sql
+var migrationFiles embed.FS
+
+// schema keeps the bookkeeping name used before the runner moved to dbkit.
+var schema = dbkit.Schema{Files: migrationFiles, Table: "user_service_schema_migrations", LockKey: 7_245_001}
 
 // NewPostgresDB opens the pool, applies the migrations and returns the pool with its cleanup function.
 func NewPostgresDB(ctx context.Context, dsn string) (*pgxpool.Pool, func(), error) {
-	slog.Info("connecting to database", slog.String("dsn", maskDSN(dsn)))
-	cfg, err := pgxpool.ParseConfig(dsn)
+	pool, cleanup, err := dbkit.Open(ctx, dsn, schema)
 	if err != nil {
-		return nil, nil, fmt.Errorf("parse dsn: %w", err)
+		return nil, nil, fmt.Errorf("user database: %w", err)
 	}
-	cfg.MaxConns = maxConns
-	cfg.MaxConnIdleTime = maxConnIdleTime
-	cfg.HealthCheckPeriod = healthCheck
-
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("open db: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, nil, fmt.Errorf("ping db: %w", err)
-	}
-	if err := Migrate(ctx, pool); err != nil {
-		pool.Close()
-		return nil, nil, err
-	}
-	return pool, pool.Close, nil
-}
-
-func maskDSN(dsn string) string {
-	u, err := url.Parse(dsn)
-	if err != nil {
-		return "invalid-dsn"
-	}
-	return u.Redacted()
+	return pool, cleanup, nil
 }
 
 // NewProfileRepository builds the account repository.
@@ -77,13 +51,6 @@ func mapErr(err, notFound error) error {
 		return notFound
 	}
 	return err
-}
-
-// rollback aborts a transaction that was not committed; "already closed" is the normal case after a commit.
-func rollback(ctx context.Context, tx pgx.Tx) {
-	if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
-		slog.Warn("transaction rollback failed", slog.Any("error", err))
-	}
 }
 
 // ensureAffected turns "no row changed" into the given not-found error.

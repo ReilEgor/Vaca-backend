@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
@@ -22,7 +23,7 @@ func (r *TelegramRepository) SaveCode(ctx context.Context, c domain.TelegramCode
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
-	defer rollback(ctx, tx)
+	defer dbkit.Rollback(ctx, tx)
 
 	if _, err = tx.Exec(ctx, `DELETE FROM user_telegram_codes WHERE user_id = $1`, c.UserID); err != nil {
 		return fmt.Errorf("drop old codes: %w", err)
@@ -56,7 +57,7 @@ func (r *TelegramRepository) Link(ctx context.Context, userID string, chatID int
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
-	defer rollback(ctx, tx)
+	defer dbkit.Rollback(ctx, tx)
 
 	if _, err = tx.Exec(ctx,
 		`UPDATE user_profiles SET telegram_chat_id = NULL WHERE telegram_chat_id = $1 AND id <> $2`,

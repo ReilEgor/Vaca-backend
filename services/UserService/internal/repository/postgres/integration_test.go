@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestRepositories(t *testing.T) {
 	bob := domain.Claims{Subject: "bob", Email: "bob@example.com", Username: "bob", Role: domain.RoleManager}
 
 	t.Run("migrations are idempotent", func(t *testing.T) {
-		require.NoError(t, Migrate(ctx, pool))
+		require.NoError(t, dbkit.Migrate(ctx, pool, schema))
 	})
 
 	t.Run("upsert registers once and refreshes role and email", func(t *testing.T) {
