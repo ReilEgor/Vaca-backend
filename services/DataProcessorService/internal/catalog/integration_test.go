@@ -121,6 +121,10 @@ func TestStore(t *testing.T) {
 	assert.Len(t, stats, 2)
 
 	period := AnalyticsFilter{From: time.Now().AddDate(0, -1, 0), To: time.Now().AddDate(0, 0, 1)}
+	stale, err := store.Report(ctx, period)
+	require.NoError(t, err)
+	assert.Empty(t, stale.Trend, "the statistics change only when they are recalculated")
+	require.NoError(t, store.Refresh(ctx))
 	report, err := store.Report(ctx, period)
 	require.NoError(t, err)
 	require.Len(t, report.Trend, 1)
@@ -134,6 +138,68 @@ func TestStore(t *testing.T) {
 	empty, err := store.SalaryTrend(ctx, period)
 	require.NoError(t, err)
 	assert.Empty(t, empty)
+}
+
+func TestAnalyticsRulesAndInsights(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	vacancy := func(n, company, salary, link string) outPkg.Vacancy {
+		return outPkg.Vacancy{
+			Title: n, Company: company, Location: "Київ", Salary: salary, Link: link, Requirements: "Docker",
+		}
+	}
+	require.NoError(t, store.SaveBatch(ctx, outPkg.ScrapeResult{TaskID: uuid.New(), Vacancies: []outPkg.Vacancy{
+		vacancy("Go one", "Acme", "$1000", "https://jobs.dou.ua/v/1"),
+		vacancy("Go two", "Acme", "$3000", "https://djinni.co/v/2"),
+		vacancy("Go three", "Beta", "$90000", "https://djinni.co/v/3"),
+	}}))
+	_, err := store.db.Exec(ctx,
+		`UPDATE vacancies SET created_at = NOW() - INTERVAL '45 days' WHERE url = 'https://jobs.dou.ua/v/1'`)
+	require.NoError(t, err)
+	require.NoError(t, store.Refresh(ctx))
+	period := AnalyticsFilter{From: time.Now().AddDate(0, -6, 0), To: time.Now().AddDate(0, 0, 1)}
+
+	rules, err := store.Rules(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, rules.MinSample)
+
+	insights, err := store.Insights(ctx, period)
+	require.NoError(t, err)
+	require.Len(t, insights.SalaryGrowth.Points, 2)
+	require.NotNil(t, insights.SalaryGrowth.ChangePercent)
+	assert.InDelta(t, 200.0, *insights.SalaryGrowth.ChangePercent, 0.001, "the outlier is above the ceiling")
+	require.NotEmpty(t, insights.Leaders)
+	assert.Equal(t, "Acme", insights.Leaders[0].Name)
+	require.NotEmpty(t, insights.Trending)
+	assert.Equal(t, Trend{Name: "Docker", Current: 2, Previous: 1}, insights.Trending[0])
+	assert.False(t, insights.UpdatedAt.IsZero())
+
+	items, _, err := store.Search(ctx, Filter{Status: "active", Limit: 10})
+	require.NoError(t, err)
+	skills, err := store.SkillsOf(ctx, []int64{items[0].ID, items[1].ID, 999999})
+	require.NoError(t, err)
+	require.NotEmpty(t, skills)
+	assert.Equal(t, SkillCount{Name: "Docker", Vacancies: 2}, skills[0])
+
+	rules.MinSample, rules.ExcludedSources = 2, []string{"dou.ua"}
+	require.NoError(t, store.SaveRules(ctx, *rules))
+	hubs, err := store.Hubs(ctx, period)
+	require.NoError(t, err)
+	require.Len(t, hubs, 1)
+	assert.EqualValues(t, 2, hubs[0].Vacancies, "the excluded source is not counted")
+	assert.Zero(t, hubs[0].Median, "one salary is fewer than the rules ask for")
+
+	rules.SalaryCeiling = 0
+	require.ErrorIs(t, store.SaveRules(ctx, *rules), ErrInvalidInput)
+
+	due, err := store.RefreshIfDue(ctx)
+	require.NoError(t, err)
+	assert.False(t, due)
+	_, err = store.db.Exec(ctx, `UPDATE analytics_rules SET refreshed_at = NOW() - INTERVAL '1 day'`)
+	require.NoError(t, err)
+	due, err = store.RefreshIfDue(ctx)
+	require.NoError(t, err)
+	assert.True(t, due)
 }
 
 func TestMigrationsAreRepeatableOnAHandMadeSchema(t *testing.T) {
@@ -161,6 +227,13 @@ func TestScrapeRuns(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, []string{"boom"}, got[0].Errors)
 	assert.Equal(t, 2, got[0].Found)
+
+	sources, err := store.Sources(ctx)
+	require.NoError(t, err)
+	require.Len(t, sources, 1, "a scraped source is listed even without vacancies")
+	assert.Equal(t, "dou.ua", sources[0].Name)
+	require.NotNil(t, sources[0].LastStatus)
+	assert.Equal(t, outPkg.RunPartial, *sources[0].LastStatus)
 
 	none, err := store.Runs(ctx, "djinni.co", now.Add(-time.Hour), now.Add(time.Hour))
 	require.NoError(t, err)

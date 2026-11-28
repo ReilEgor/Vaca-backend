@@ -24,8 +24,11 @@ const (
 )
 
 var (
-	tagPattern    = regexp.MustCompile(`<[^>]*>`)
-	spacePattern  = regexp.MustCompile(`[ \t\x{00a0}]+`)
+	tagPattern   = regexp.MustCompile(`<[^>]*>`)
+	spacePattern = regexp.MustCompile(`[ \t\x{00a0}]+`)
+	// goPattern is the language name with a capital letter that is not a part of a compound word.
+	goPattern     = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_-])Go(?:$|[^\p{L}\p{N}_-])`)
+	goIdiom       = regexp.MustCompile(`(?i)\bgo\s*/\s*no[- ]?go\b|\bgo to\b`)
 	dotNetPattern = regexp.MustCompile(`(?i)\.net\b|\bdotnet\b`)
 	amountPattern = regexp.MustCompile(`\d{1,3}(?:[ ,\x{00a0}]\d{3})+|\d+`)
 )
@@ -110,7 +113,7 @@ func words(text string) map[string]bool {
 
 // skillDictionary maps a canonical skill to the tokens that name it.
 var skillDictionary = map[string][]string{
-	"Go": {"go", "golang"}, "Java": {"java"}, "Kotlin": {"kotlin"}, "Python": {"python"},
+	"Go": {"golang"}, "Java": {"java"}, "Kotlin": {"kotlin"}, "Python": {"python"},
 	"JavaScript": {"javascript", "js"}, "TypeScript": {"typescript"}, "React": {"react", "react.js"},
 	"Angular": {"angular"}, "Vue": {"vue", "vue.js"}, "Node.js": {"node.js", "nodejs"},
 	"C++": {"c++"}, "C#": {"c#"}, "PHP": {"php"}, "Ruby": {"ruby"}, "Rust": {"rust"},
@@ -129,7 +132,10 @@ func Skills(text string) []string {
 			out = append(out, name)
 		}
 	}
-	// ".NET" is matched as written, because the bare word "net" is ordinary English.
+	// "go" and "net" are ordinary English words, so these names are matched as written.
+	if !slices.Contains(out, "Go") && goPattern.MatchString(goIdiom.ReplaceAllString(text, " ")) {
+		out = append(out, "Go")
+	}
 	if dotNetPattern.MatchString(text) {
 		out = append(out, ".NET")
 	}
@@ -197,6 +203,17 @@ var cityNames = []struct {
 	{"Odesa", []string{"одеса", "одесса", "odesa", "odessa"}},
 	{"Vinnytsia", []string{"вінниця", "vinnytsia"}},
 	{"Ivano-Frankivsk", []string{"івано-франківськ", "ivano-frankivsk"}},
+	{"Rivne", []string{"рівне", "rivne"}},
+	{"Ternopil", []string{"тернопіль", "ternopil"}},
+	{"Lutsk", []string{"луцьк", "lutsk"}},
+	{"Uzhhorod", []string{"ужгород", "uzhhorod"}},
+	{"Chernivtsi", []string{"чернівці", "chernivtsi"}},
+	{"Khmelnytskyi", []string{"хмельницький", "khmelnytskyi"}},
+	{"Zhytomyr", []string{"житомир", "zhytomyr"}},
+	{"Poltava", []string{"полтава", "poltava"}},
+	{"Cherkasy", []string{"черкаси", "cherkasy"}},
+	{"Zaporizhzhia", []string{"запоріжжя", "zaporizhzhia"}},
+	{"Mykolaiv", []string{"миколаїв", "mykolaiv"}},
 }
 
 // City returns the canonical name of the first known city of a location, for the IT hub comparison.
