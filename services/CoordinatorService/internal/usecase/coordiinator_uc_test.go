@@ -54,7 +54,7 @@ func Test_Usecase_GetTaskStatus(t *testing.T) {
 			// t.Parallel()
 			sMock := mocks.NewStatusRepository(t)
 			rMock := mocks.NewTaskPublisher(t)
-			fMock := mocks.NewVacancySearchRepository(t)
+			fMock := mocks.NewSearchRepository(t)
 			tt.mockSetup(sMock)
 			uc := NewCoordinatorUsecase(sMock, rMock, fMock)
 			gotTask, err := uc.GetTaskStatus(context.Background(), outPkg.IntToUUID(1).String())
@@ -102,7 +102,7 @@ func Test_Usecase_CreateTask(t *testing.T) {
 				s.On("GetIDByHash", mock.Anything, searchKey).Return(
 					"", nil,
 				)
-				s.On("Set", mock.Anything, mock.Anything, searchKey, len(sources), time.Minute*2).Return(nil)
+				s.On("Set", mock.Anything, mock.Anything, searchKey, len(sources)).Return(nil)
 			},
 			setupBroker: func(s *mocks.TaskPublisher) {
 				s.On("PublishTask", mock.Anything, mock.Anything, mock.Anything).Return(nil)
@@ -117,7 +117,7 @@ func Test_Usecase_CreateTask(t *testing.T) {
 			// t.Parallel()
 			sMock := mocks.NewStatusRepository(t)
 			rMock := mocks.NewTaskPublisher(t)
-			fMock := mocks.NewVacancySearchRepository(t)
+			fMock := mocks.NewSearchRepository(t)
 			tt.mockSetup(sMock)
 			tt.setupBroker(rMock)
 			uc := NewCoordinatorUsecase(sMock, rMock, fMock)
@@ -139,14 +139,14 @@ func Test_Usecase_GetVacancies(t *testing.T) {
 	tests := []struct {
 		name            string
 		expected        []*outPkg.Vacancy
-		searchRepoSetup func(s *mocks.VacancySearchRepository)
+		searchRepoSetup func(s *mocks.SearchRepository)
 		wantErr         error
 	}{
 		{
 			name:     "success",
 			expected: []*outPkg.Vacancy{},
-			searchRepoSetup: func(s *mocks.VacancySearchRepository) {
-				s.On("Search", mock.Anything, outPkg.VacancyFilter{}).Return(
+			searchRepoSetup: func(s *mocks.SearchRepository) {
+				s.On("GetVacancies", mock.Anything, outPkg.VacancyFilter{}).Return(
 					[]*outPkg.Vacancy{}, nil,
 				)
 			},
@@ -155,8 +155,8 @@ func Test_Usecase_GetVacancies(t *testing.T) {
 		{
 			name:     "search repository error",
 			expected: nil,
-			searchRepoSetup: func(s *mocks.VacancySearchRepository) {
-				s.On("Search", mock.Anything, outPkg.VacancyFilter{}).Return(
+			searchRepoSetup: func(s *mocks.SearchRepository) {
+				s.On("GetVacancies", mock.Anything, outPkg.VacancyFilter{}).Return(
 					nil, domain.ErrSearchFailed,
 				)
 			},
@@ -169,7 +169,7 @@ func Test_Usecase_GetVacancies(t *testing.T) {
 			// t.Parallel()
 			sMock := mocks.NewStatusRepository(t)
 			rMock := mocks.NewTaskPublisher(t)
-			fMock := mocks.NewVacancySearchRepository(t)
+			fMock := mocks.NewSearchRepository(t)
 			tt.searchRepoSetup(fMock)
 
 			uc := NewCoordinatorUsecase(sMock, rMock, fMock)
@@ -223,7 +223,7 @@ func Test_Usecase_GetAvailableSources(t *testing.T) {
 			// t.Parallel()
 			sMock := mocks.NewStatusRepository(t)
 			rMock := mocks.NewTaskPublisher(t)
-			fMock := mocks.NewVacancySearchRepository(t)
+			fMock := mocks.NewSearchRepository(t)
 			tt.mockSetup(sMock)
 
 			uc := NewCoordinatorUsecase(sMock, rMock, fMock)

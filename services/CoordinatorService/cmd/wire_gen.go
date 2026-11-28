@@ -20,6 +20,7 @@ import (
 
 import (
 	_ "github.com/ReilEgor/Vaca/pkg"
+	_ "github.com/ReilEgor/Vaca/services/CoordinatorService/docs"
 )
 
 // Injectors from wire.go:

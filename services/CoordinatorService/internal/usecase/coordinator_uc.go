@@ -11,7 +11,6 @@ import (
 
 	outPkg "github.com/ReilEgor/Vaca/pkg"
 	"github.com/ReilEgor/Vaca/services/CoordinatorService/internal/domain"
-	"github.com/ReilEgor/Vaca/services/CoordinatorService/internal/transport/stateClient"
 	"github.com/google/uuid"
 )
 
@@ -23,7 +22,7 @@ type CoordinatorInteractor struct {
 	searchClient domain.SearchRepository
 }
 
-func NewCoordinatorUsecase(stateClient *stateClient.StateClient, br domain.TaskPublisher, searcher domain.SearchRepository) *CoordinatorInteractor {
+func NewCoordinatorUsecase(stateClient domain.StatusRepository, br domain.TaskPublisher, searcher domain.SearchRepository) *CoordinatorInteractor {
 	return &CoordinatorInteractor{
 		stateClient:  stateClient,
 		logger:       slog.With(slog.String("component", "coordinator_uc")),

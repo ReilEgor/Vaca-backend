@@ -1,4 +1,4 @@
-name: Go Coverage
+name: Go CI
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [ main, develop ]
 
 jobs:
-  test:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -16,26 +16,27 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.25'
+          cache: false
 
-      - name: Install dependencies
-        run: go mod download
-
-      - name: Run Tests with Coverage
+      # The root holds only go.work, so "./..." matches nothing there: every module is visited on its own.
+      - name: Build, vet and test every module
+        shell: bash
         run: |
           echo "mode: atomic" > coverage.txt
-          for dir in $(find . -maxdepth 2 -name "go.mod" -exec dirname {} \;); do
-            echo "Testing module in $dir..."
-            go test -v -race -coverprofile=module.out -covermode=atomic "$dir/..."
-            if [ -f module.out ]; then
-              tail -n +2 module.out >> coverage.txt
-              rm module.out
+          for dir in $(go list -m -f '{{.Dir}}'); do
+            echo "::group::$dir"
+            (cd "$dir" && go build ./... && go vet ./... && go test -race -coverprofile=module.out -covermode=atomic ./...)
+            if [ -f "$dir/module.out" ]; then
+              tail -n +2 "$dir/module.out" >> coverage.txt
+              rm "$dir/module.out"
             fi
+            echo "::endgroup::"
           done
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          file: ./coverage.txt
-          fail_ci_if_error: true
+          files: ./coverage.txt
+          fail_ci_if_error: false
