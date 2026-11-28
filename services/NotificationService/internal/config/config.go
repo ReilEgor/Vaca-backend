@@ -22,6 +22,12 @@ type Config struct {
 	TelegramAPIURL        string `env:"TELEGRAM_API_URL"        envDefault:"https://api.telegram.org"`
 	TelegramWebhookSecret string `env:"TELEGRAM_WEBHOOK_SECRET"`
 
+	// SettingsKey encrypts the secrets the administrator stores; without it none can be saved.
+	SettingsKey string `env:"SETTINGS_KEY"`
+	// MonitorTargets is "name=url,..." of the services whose failures the administrators are told about.
+	MonitorTargets  string        `env:"MONITOR_TARGETS"`
+	MonitorInterval time.Duration `env:"MONITOR_INTERVAL" envDefault:"30s"`
+
 	PerUserHourlyLimit int           `env:"NOTIFY_HOURLY_LIMIT" envDefault:"10"`
 	MaxAttempts        int           `env:"NOTIFY_MAX_ATTEMPTS" envDefault:"5"`
 	RetryBase          time.Duration `env:"NOTIFY_RETRY_BASE"   envDefault:"1m"`

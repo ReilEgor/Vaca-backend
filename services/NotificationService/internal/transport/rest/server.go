@@ -17,7 +17,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/channels"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/domain"
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/monitor"
 )
 
 const (
@@ -32,6 +34,10 @@ type Bot interface {
 
 // Config holds the secrets of the transport; an empty secret closes the matching route.
 type Config struct {
+	// Channels, Monitor and Audit are optional.
+	Channels      *channels.Manager
+	Monitor       *monitor.Monitor
+	Audit         ginauth.Recorder
 	InternalToken string
 	WebhookSecret string
 }
@@ -47,7 +53,7 @@ type Server struct {
 // NewServer wires the routes.
 func NewServer(uc domain.Notifier, verifier authkit.Verifier, bot Bot, sender domain.Sender, cfg Config) *Server {
 	s := &Server{engine: gin.New(), uc: uc, bot: bot, sender: sender}
-	s.engine.Use(gin.Recovery())
+	s.engine.Use(gin.Recovery(), ginauth.Audit(cfg.Audit))
 	s.engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	s.engine.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
@@ -61,6 +67,7 @@ func NewServer(uc domain.Notifier, verifier authkit.Verifier, bot Bot, sender do
 	admin.POST("/broadcast", s.broadcast)
 	admin.GET("/templates/:name", s.getTemplate)
 	admin.PUT("/templates/:name", s.saveTemplate)
+	s.adminRoutes(admin, cfg)
 
 	s.engine.POST("/internal/notify", requireSecret("X-Internal-Token", cfg.InternalToken), s.notify)
 	s.engine.POST("/telegram/webhook",

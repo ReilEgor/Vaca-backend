@@ -15,6 +15,8 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 	// ErrPermanent marks a delivery that will never succeed, e.g. the user blocked the bot.
 	ErrPermanent = errors.New("permanent delivery failure")
+	// ErrChannelDisabled means the administrator has turned the channel off; the message waits.
+	ErrChannelDisabled = errors.New("the delivery channel is turned off")
 )
 
 // Type is the kind of a notification; the user can opt out of every kind except a broadcast of type system.
@@ -81,6 +83,7 @@ type Recipient struct {
 	DisplayName   string   `json:"display_name"`
 	ChatID        int64    `json:"chat_id"`
 	Plan          string   `json:"plan"`
+	Role          string   `json:"role"`
 	Settings      Settings `json:"settings"`
 	Subscriptions []Filter `json:"subscriptions"`
 }
@@ -157,4 +160,6 @@ type Notifier interface {
 	Resend(ctx context.Context, id int64) error
 	GetTemplate(ctx context.Context, name string) (*Template, error)
 	SaveTemplate(ctx context.Context, name, body string) (*Template, error)
+	// SendTest sends a message to the chat of one user right away.
+	SendTest(ctx context.Context, userID, text string) error
 }

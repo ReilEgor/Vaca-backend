@@ -83,12 +83,14 @@ func (s *Server) routes(verifier authkit.Verifier, internalToken string) {
 		admin.POST("/users/:id/block", s.blockUser)
 		admin.POST("/users/:id/unblock", requireRole(domain.RoleAdmin), s.unblockUser)
 		admin.DELETE("/users/:id", requireRole(domain.RoleAdmin), s.deleteUser)
+		admin.POST("/managers", requireRole(domain.RoleAdmin), s.createManager)
 	}
 
 	internal := s.engine.Group("/internal", requireInternalToken(internalToken))
 	internal.POST("/telegram/link", s.confirmTelegramLink)
 	internal.GET("/recipients", s.listRecipients)
 	internal.POST("/users/:id/plan", s.applyPlan)
+	internal.POST("/activity", s.recordStaffAction)
 }
 
 // Run serves HTTP until the context is canceled, then shuts down gracefully.

@@ -31,9 +31,13 @@ type Server struct {
 }
 
 // NewServer wires the routes.
-func NewServer(uc domain.Billing, verifier authkit.Verifier) *Server {
+func NewServer(uc domain.Billing, verifier authkit.Verifier, opts ...Option) *Server {
+	var o options
+	for _, apply := range opts {
+		apply(&o)
+	}
 	s := &Server{engine: gin.New(), uc: uc}
-	s.engine.Use(gin.Recovery())
+	s.engine.Use(gin.Recovery(), ginauth.Audit(o.audit))
 	s.engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	s.engine.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
@@ -62,6 +66,7 @@ func NewServer(uc domain.Billing, verifier authkit.Verifier) *Server {
 	admin.PUT("/plans/:code", s.savePlan)
 	admin.DELETE("/plans/:code", s.deletePlan)
 	admin.GET("/stats", s.stats)
+	gatewayRoutes(admin, o.gateway)
 	return s
 }
 

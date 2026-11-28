@@ -41,6 +41,7 @@ type Deps struct {
 	Library     domain.LibraryRepository
 	Telegram    domain.TelegramRepository
 	Activity    domain.ActivityRepository
+	Identity    domain.IdentityProvider
 }
 
 // UserInteractor implements domain.UserUsecase.
@@ -135,6 +136,9 @@ func validateProfileUpdate(upd *domain.ProfileUpdate) error {
 
 // DeleteAccount removes the account of the user together with everything attached to it.
 func (u *UserInteractor) DeleteAccount(ctx context.Context, userID string) error {
+	if err := u.removeIdentity(ctx, userID); err != nil {
+		return err
+	}
 	if err := u.Profiles.Delete(ctx, userID); err != nil {
 		return fmt.Errorf("delete account: %w", err)
 	}
@@ -562,12 +566,18 @@ func (u *UserInteractor) UnblockUser(ctx context.Context, actor domain.Claims, u
 
 // DeleteUser removes the account of a user or a manager (admin only).
 func (u *UserInteractor) DeleteUser(ctx context.Context, actor domain.Claims, userID string) error {
-	if _, err := u.manageable(ctx, actor, userID, domain.RoleAdmin); err != nil {
+	target, err := u.manageable(ctx, actor, userID, domain.RoleAdmin)
+	if err != nil {
+		return err
+	}
+	// The login goes first: data without a login can be removed again, a login without data would come back.
+	if err := u.removeIdentity(ctx, userID); err != nil {
 		return err
 	}
 	if err := u.Profiles.Delete(ctx, userID); err != nil {
 		return fmt.Errorf("delete user: %w", err)
 	}
+	u.audit(ctx, userID, actor.Subject, domain.ActionAccountDeleted, map[string]any{"email": target.Email})
 	return nil
 }
 

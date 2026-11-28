@@ -51,6 +51,8 @@ type Options struct {
 	BatchSize          int
 	// DigestSize caps the notifications merged into one message.
 	DigestSize int
+	// Limits, when set, replaces the hourly limit and the attempts with the administrator's ones.
+	Limits func(ctx context.Context, perHour, attempts int) (int, int)
 }
 
 // Notifier implements domain.Notifier and the delivery loop.

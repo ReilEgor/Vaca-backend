@@ -10,11 +10,14 @@ import (
 	"syscall"
 
 	"github.com/ReilEgor/Vaca/authkit"
+	"github.com/ReilEgor/Vaca/authkit/ginauth"
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/caarlos0/env/v11"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/clients"
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/config"
+	"github.com/ReilEgor/Vaca/services/PaymentService/internal/gateway"
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/repository/postgres"
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/transport/rest"
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/usecase"
@@ -48,11 +51,18 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("keycloak verifier: %w", err)
 	}
 
+	secrets, err := dbkit.NewSecrets(cfg.SettingsKey)
+	if err != nil {
+		return fmt.Errorf("settings key: %w", err)
+	}
+	settings := gateway.NewManager(repo, secrets)
+
 	slog.Warn("the payment gateway is a sandbox: no money moves")
-	billing := usecase.NewBilling(repo, clients.SandboxGateway{},
+	billing := usecase.NewBilling(repo, gateway.Guard{Gateway: clients.SandboxGateway{}, Settings: settings},
 		clients.NewAccounts(cfg.UserServiceURL, cfg.InternalToken),
 		clients.NewReminders(cfg.NotificationServiceURL, cfg.InternalToken))
-	server := rest.NewServer(billing, verifier)
+	server := rest.NewServer(billing, verifier, rest.WithGateway(settings),
+		rest.WithAudit(ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken)))
 
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return server.Run(groupCtx, cfg.HTTPPort) })

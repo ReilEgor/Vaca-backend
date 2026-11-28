@@ -92,7 +92,7 @@ const listRecipientsQuery = `
 SELECT p.id, p.display_name, p.telegram_chat_id,
        CASE WHEN p.plan = 'pro' AND (p.plan_expires_at IS NULL OR p.plan_expires_at > NOW())
             THEN 'pro' ELSE 'default' END,
-       COALESCE(s.frequency, ''), COALESCE(s.types, '{}'), COALESCE(s.muted, FALSE), s.muted_until,
+       p.role, COALESCE(s.frequency, ''), COALESCE(s.types, '{}'), COALESCE(s.muted, FALSE), s.muted_until,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'keyword', f.keyword, 'location', f.location,
                                                      'min_salary', f.min_salary, 'is_active', f.is_active))
                  FROM user_subscriptions f WHERE f.user_id = p.id AND f.is_active), '[]'::jsonb)
@@ -116,7 +116,8 @@ func (r *TelegramRepository) ListRecipients(ctx context.Context) ([]domain.Recip
 			types []string
 			subs  []byte
 		)
-		if err = rows.Scan(&rec.UserID, &rec.DisplayName, &rec.ChatID, &rec.Plan, &rec.Settings.Frequency,
+		if err = rows.Scan(&rec.UserID, &rec.DisplayName, &rec.ChatID, &rec.Plan, &rec.Role,
+			&rec.Settings.Frequency,
 			&types, &rec.Settings.Muted, &rec.Settings.MutedUntil, &subs); err != nil {
 			return nil, fmt.Errorf("scan recipient: %w", err)
 		}
@@ -159,11 +160,11 @@ func (r *ActivityRepository) Add(ctx context.Context, a domain.Activity) error {
 
 const listActivityQuery = `
 SELECT id, user_id, actor_id, action, meta, created_at, COUNT(*) OVER () AS total
-FROM user_activity WHERE user_id = $1
+FROM user_activity WHERE user_id = $1 OR actor_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3`
 
-// List returns a page of the trail of a user, newest first, and its total size.
+// List returns a page of what happened to a user or was done by them, newest first, and its total size.
 func (r *ActivityRepository) List(ctx context.Context, userID string, p domain.Page) ([]domain.Activity, int64, error) {
 	rows, err := r.db.Query(ctx, listActivityQuery, userID, p.Limit, p.Offset)
 	if err != nil {
