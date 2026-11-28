@@ -1,5 +1,18 @@
 package config
 
+import "time"
+
+// Catalog configures the HTTP API and the vacancy maintenance.
+type Catalog struct {
+	// UAHPerUSD and EURToUSD are static; a live rate source is not connected.
+	UAHPerUSD float64 `env:"UAH_PER_USD" envDefault:"41.5"`
+	EURToUSD  float64 `env:"EUR_TO_USD"  envDefault:"1.08"`
+	// ArchiveAfter is how long a vacancy may stay unseen before it is archived.
+	ArchiveAfter    time.Duration `env:"ARCHIVE_AFTER"     envDefault:"720h"`
+	KeycloakJWKSURL string        `env:"KEYCLOAK_JWKS_URL" envDefault:"http://keycloak:8080/realms/vaca_realm/protocol/openid-connect/certs"`
+	KeycloakIssuer  string        `env:"KEYCLOAK_ISSUER"`
+}
+
 type (
 	StateClientAddr     string
 	SearchClientAddr    string

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,7 +10,6 @@ import (
 	_ "github.com/ReilEgor/Vaca/pkg"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
 	"github.com/caarlos0/env/v11"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -49,12 +47,11 @@ func main() {
 
 	defer cleanup()
 
-	go func() {
-		http.Handle("/metrics", promhttp.Handler())
-		if err := http.ListenAndServe(":8080", nil); err != nil {
-			slog.Error("prometheus server failed", "error", err)
-		}
-	}()
+	if err := startCatalog(ctx, app.Catalog); err != nil {
+		logger.Error("failed to start the catalog api", slog.Any("error", err))
+		cleanup()
+		os.Exit(1)
+	}
 
 	logger.Debug("data-processor service is starting")
 	go func() {

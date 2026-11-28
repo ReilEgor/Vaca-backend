@@ -1,18 +1,17 @@
 FROM golang:1.25-alpine AS builder
 
-WORKDIR /app
-
-COPY services/DataProcessorService/go.mod ./services/DataProcessorService/
-
-COPY pkg/go.mod pkg/go.sum ./pkg/
-
+ENV GOWORK=off
 WORKDIR /app/services/DataProcessorService
+
+# Local modules are referenced with replace directives.
+COPY authkit/ /app/authkit/
+COPY dbkit/ /app/dbkit/
+COPY pkg/ /app/pkg/
+COPY services/DataProcessorService/go.mod services/DataProcessorService/go.sum ./
 RUN go mod download
 
-WORKDIR /app
-COPY . .
-
-RUN go build -o /data_processor_service-app ./services/DataProcessorService/cmd
+COPY services/DataProcessorService/ ./
+RUN CGO_ENABLED=0 go build -o /data_processor_service-app ./cmd
 
 FROM alpine:latest
 

@@ -1,0 +1,146 @@
+//go:build integration
+
+package catalog
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/ReilEgor/Vaca/dbkit"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	outPkg "github.com/ReilEgor/Vaca/pkg"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+)
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	ctx := context.Background()
+	container, err := tcpostgres.Run(ctx, "postgres:16-alpine",
+		tcpostgres.WithDatabase("v"), tcpostgres.WithUsername("test"), tcpostgres.WithPassword("test"),
+		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").
+			WithOccurrence(2).WithStartupTimeout(60*time.Second)))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, container.Terminate(context.WithoutCancel(ctx))) })
+	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
+	require.NoError(t, err)
+	pool, cleanup, err := dbkit.Open(ctx, dsn, Schema)
+	require.NoError(t, err)
+	t.Cleanup(cleanup)
+	return NewStore(pool, rates)
+}
+
+func TestStore(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	goDev := outPkg.Vacancy{
+		Title: "Senior Golang Developer", Company: "Acme", Location: "Київ", Salary: "$4000-5000",
+		Link: "https://jobs.dou.ua/v/1", Requirements: "PostgreSQL, Docker",
+	}
+	javaDev := outPkg.Vacancy{
+		Title: "Java Developer", Company: "Beta", Location: "Lviv remote", Salary: "$3000",
+		Link: "https://djinni.co/v/2", Description: "we also like golang",
+	}
+	copyOfGo := goDev
+	copyOfGo.Link = "https://djinni.co/v/9"
+	save := func(v ...outPkg.Vacancy) {
+		require.NoError(t, store.SaveBatch(ctx, outPkg.ScrapeResult{TaskID: uuid.New(), Vacancies: v}))
+	}
+	search := func(f Filter) []Item {
+		if f.Status == "" {
+			f.Status = "active"
+		}
+		f.Limit = 10
+		items, total, err := store.Search(ctx, f)
+		require.NoError(t, err)
+		require.EqualValues(t, len(items), total)
+		return items
+	}
+
+	save(goDev, javaDev, copyOfGo, goDev, outPkg.Vacancy{Title: "no link"})
+	all := search(Filter{})
+	require.Len(t, all, 2, "duplicates by link and by content, and broken records, are not stored")
+
+	ranked := search(Filter{Query: "golang"})
+	require.Len(t, ranked, 2)
+	assert.Equal(t, goDev.Link, ranked[0].Link, "a title match ranks above a description match")
+	assert.Len(t, search(Filter{Skill: "postgresql"}), 1)
+	assert.Len(t, search(Filter{Location: "kyiv"}), 1, "the canonical city matches too")
+	assert.Len(t, search(Filter{Source: "djinni.co"}), 1)
+	assert.Len(t, search(Filter{WorkFormat: FormatRemote}), 1)
+	assert.Len(t, search(Filter{Experience: LevelSenior}), 1)
+	assert.Empty(t, search(Filter{Location: "%"}))
+
+	id := ranked[0].ID
+	goDev.Salary = "$6000"
+	save(goDev)
+	got, err := store.Get(ctx, id, false)
+	require.NoError(t, err)
+	assert.Equal(t, 6000, got.SalaryMax)
+	history, err := store.History(ctx, id)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, "$4000-5000", history[0].Previous["salary"])
+
+	title, hidden, location := "Go Engineer", "hidden", "Dnipro"
+	require.NoError(t, store.Update(ctx, id, Edit{Title: &title, Location: &location}, "manager-1"))
+	save(goDev)
+	got, err = store.Get(ctx, id, false)
+	require.NoError(t, err)
+	assert.Equal(t, "Go Engineer", got.Title, "the scraper does not undo a manual correction")
+	require.NoError(t, store.Update(ctx, id, Edit{Status: &hidden}, "manager-1"))
+	_, err = store.Get(ctx, id, false)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = store.Get(ctx, id, true)
+	require.NoError(t, err)
+	require.ErrorIs(t, store.Update(ctx, 999999, Edit{Title: &title}, "m"), ErrNotFound)
+
+	n, err := store.ArchiveStale(ctx, time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+	assert.Len(t, search(Filter{Status: "archived"}), 1)
+	save(javaDev)
+	assert.Len(t, search(Filter{}), 1, "a vacancy seen again is reactivated")
+
+	manual, ok := Normalize(outPkg.Vacancy{Title: "QA", Link: "https://example.com/qa"}, rates)
+	require.True(t, ok)
+	manualID, err := store.Create(ctx, manual, "testing")
+	require.NoError(t, err)
+	_, err = store.Create(ctx, manual, "testing")
+	require.ErrorIs(t, err, ErrConflict)
+	require.NoError(t, store.Delete(ctx, manualID))
+	require.ErrorIs(t, store.Delete(ctx, manualID), ErrNotFound)
+
+	stats, err := store.Stats(ctx)
+	require.NoError(t, err)
+	assert.Len(t, stats, 2)
+
+	period := AnalyticsFilter{From: time.Now().AddDate(0, -1, 0), To: time.Now().AddDate(0, 0, 1)}
+	report, err := store.Report(ctx, period)
+	require.NoError(t, err)
+	require.Len(t, report.Trend, 1)
+	assert.Equal(t, 3000, report.Trend[0].Median, "the hidden vacancy is excluded")
+	require.NotEmpty(t, report.Demand)
+	require.Len(t, report.Hubs, 1)
+	assert.Equal(t, "Lviv", report.Hubs[0].Name)
+	require.Len(t, report.Formats, 1)
+
+	period.Skill = "rust"
+	empty, err := store.SalaryTrend(ctx, period)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}
+
+func TestMigrationsAreRepeatableOnAHandMadeSchema(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	_, err := store.db.Exec(ctx, "DELETE FROM "+Schema.Table)
+	require.NoError(t, err)
+
+	require.NoError(t, dbkit.Migrate(ctx, store.db, Schema))
+}

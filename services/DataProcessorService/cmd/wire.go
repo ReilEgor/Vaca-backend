@@ -10,7 +10,7 @@ import (
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/broker/rabbitmq"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/domain"
-	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/repository/postgres"
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/catalog"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/transport/searchClient"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/transport/stateClient"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/usecase"
@@ -32,8 +32,10 @@ var BrokerSet = wire.NewSet(
 )
 
 var RepositorySet = wire.NewSet(
-	postgres.NewPostgresDB,
-	postgres.NewVacancyRepository,
+	newPool,
+	newRates,
+	catalog.NewStore,
+	wire.Bind(new(domain.VacancyRepository), new(*catalog.Store)),
 )
 
 var SearchClientSet = wire.NewSet(
@@ -51,6 +53,7 @@ type App struct {
 	Repository domain.VacancyRepository
 	Subscriber domain.DataSubscriber
 	SearchRepo domain.SearchRepository
+	Catalog    *catalog.Store
 }
 
 func InitializeApp(

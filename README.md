@@ -238,3 +238,16 @@ Tariff plans, subscriptions and payments (ТЗ 4.1.6). **The gateway is a sandbo
 
 Charges are idempotent, the subscription changes in the same database transaction as the charge, and the tier is
 pushed to the UserService with retries. A job reminds 3 days before a charge and retries a declined card for 3 days.
+
+## Vacancy catalog and market analytics (DataProcessorService)
+
+Scraped vacancies are normalized (markup, salary in monthly USD, city, level, work format, skills), deduplicated by
+link and by title+company+location, versioned on change and archived after 30 days unseen (ТЗ 4.1.4).
+
+| Method | Path | Role |
+|--------|------|------|
+| GET | `/api/v1/catalog/vacancies` (`query`, `location`, `source`, `experience`, `work_format`, `skill`, `limit`, `offset`), `/{id}` | user |
+| POST/PATCH/DELETE | `/api/v1/catalog/vacancies[/{id}]`, GET `/{id}/history`, `/api/v1/catalog/stats` | manager |
+| POST | `/api/v1/catalog/archive` | admin |
+| GET | `/api/v1/analytics/{salary-trend,demand,hubs,formats}` (`skill`, `experience`, `location`, `months` or `from`/`to`) | public |
+| GET | `/api/v1/analytics/report` | manager |
