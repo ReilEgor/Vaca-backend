@@ -48,6 +48,18 @@ type UserUsecase interface {
 	BlockUser(ctx context.Context, actor Claims, userID string) error
 	UnblockUser(ctx context.Context, actor Claims, userID string) error
 	DeleteUser(ctx context.Context, actor Claims, userID string) error
+	CreateManager(ctx context.Context, actor Claims, m NewManager) (*Profile, error)
+	// RecordStaffAction notes what the staff did in another service.
+	RecordStaffAction(ctx context.Context, actorID, action string, meta map[string]any) error
+}
+
+// IdentityProvider manages the logins, which live in Keycloak.
+//
+//go:generate mockery --name IdentityProvider --output ../mocks/domain --outpkg domain --case=underscore
+type IdentityProvider interface {
+	// CreateManager returns the ID of the new account.
+	CreateManager(ctx context.Context, m NewManager) (string, error)
+	Delete(ctx context.Context, userID string) error
 }
 
 // ProfileRepository stores accounts.

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [ authkit, dbkit, services/UserService, services/NotificationService, services/PaymentService ]
+        module: [ authkit, dbkit, services/UserService, services/NotificationService, services/PaymentService, scraperkit, services/DouScraper, services/DjinniScraper ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

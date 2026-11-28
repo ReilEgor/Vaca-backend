@@ -4,6 +4,9 @@ services:
   # Imports the realm on the first start; an existing realm is left untouched.
   keycloak:
     command: start-dev --import-realm
+    environment:
+      # Substituted into the imported realm: the secret of the service account of the UserService.
+      - KEYCLOAK_ADMIN_CLIENT_SECRET=${KEYCLOAK_ADMIN_CLIENT_SECRET:-change-me}
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
 
@@ -32,6 +35,7 @@ services:
     environment:
       - HTTP_PORT=8080
       - USER_DB_SOURCE=${USER_DB_URL}
+      - KEYCLOAK_ADMIN_CLIENT_SECRET=${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
       - INTERNAL_TOKEN=${INTERNAL_TOKEN}
@@ -50,6 +54,8 @@ services:
       - RABBIT_URL=${RABBIT_URL}
       - NOTIFICATION_QUEUE=${NOTIFICATION_QUEUE}
       - NOTIFICATION_DB_SOURCE=${USER_DB_URL}
+      - SETTINGS_KEY=${SETTINGS_KEY:-}
+      - MONITOR_TARGETS=user-service=http://user-service:8080/health,notification-service=http://notification-service:8080/health,payment-service=http://payment-service:8080/health,dataprocessor-service=http://dataprocessor-service:8080/health
       - USER_SERVICE_URL=http://user-service:8080
       - INTERNAL_TOKEN=${INTERNAL_TOKEN}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
@@ -70,13 +76,44 @@ services:
     environment:
       - HTTP_PORT=8080
       - PAYMENT_DB_SOURCE=${USER_DB_URL}
+      - SETTINGS_KEY=${SETTINGS_KEY:-}
       - USER_SERVICE_URL=http://user-service:8080
       - NOTIFICATION_SERVICE_URL=http://notification-service:8080
       - INTERNAL_TOKEN=${INTERNAL_TOKEN}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
 
+  # Reads the newest offers of DOU at the start and then on the schedule; the admin panel starts extra runs.
+  dou-scraper:
+    restart: unless-stopped
+    environment:
+      - SCRAPE_INTERVAL=${SCRAPE_INTERVAL:-6h}
+      - SCRAPE_QUERIES=${SCRAPE_QUERIES:-}
+      - SCRAPE_MAX_VACANCIES=${SCRAPE_MAX_VACANCIES:-100}
+      - SCRAPE_PAGE_DELAY=${SCRAPE_PAGE_DELAY:-1s}
+
+  # The same for Djinni; it is not a part of docker-compose.yml, so it is described in full here.
+  djinni-scraper:
+    build:
+      context: ..
+      dockerfile: services/DjinniScraper/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      state-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBIT_URL=${RABBIT_URL}
+      - STATE_SERVICE_ADDRESS=${STATE_SERVICE_ADDRESS}
+      - SCRAPE_INTERVAL=${SCRAPE_INTERVAL:-6h}
+      - SCRAPE_QUERIES=${SCRAPE_QUERIES:-}
+      - SCRAPE_MAX_VACANCIES=${SCRAPE_MAX_VACANCIES:-100}
+      - SCRAPE_PAGE_DELAY=${SCRAPE_PAGE_DELAY:-1s}
+
   dataprocessor-service:
     environment:
+      - USER_SERVICE_URL=http://user-service:8080
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}

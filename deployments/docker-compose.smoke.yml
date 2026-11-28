@@ -43,6 +43,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: smoke-admin
+      KEYCLOAK_ADMIN_CLIENT_SECRET: smoke-admin-client-secret
       KC_HOSTNAME_STRICT: "false"
       KC_HTTP_ENABLED: "true"
     ports: [ "127.0.0.1:18881:8080" ]
@@ -64,6 +65,7 @@ services:
     environment:
       <<: *auth
       USER_DB_SOURCE: *db
+      KEYCLOAK_ADMIN_CLIENT_SECRET: smoke-admin-client-secret
     depends_on: { postgres: { condition: service_healthy } }
 
   notification-service:
@@ -76,6 +78,9 @@ services:
       NOTIFICATION_QUEUE: notification_queue
       USER_SERVICE_URL: http://user-service:8080
       TELEGRAM_WEBHOOK_SECRET: smoke-webhook
+      SETTINGS_KEY: smoke-settings-key
+      MONITOR_TARGETS: user-service=http://user-service:8080/health,notification-service=http://notification-service:8080/health,payment-service=http://payment-service:8080/health,dataprocessor-service=http://dataprocessor-service:8080/health
+      MONITOR_INTERVAL: 10s
       NOTIFY_INTERVAL: 2s
     depends_on:
       postgres: { condition: service_healthy }
@@ -87,6 +92,7 @@ services:
     environment:
       <<: *auth
       PAYMENT_DB_SOURCE: *db
+      SETTINGS_KEY: smoke-settings-key
       USER_SERVICE_URL: http://user-service:8080
       NOTIFICATION_SERVICE_URL: http://notification-service:8080
       BILLING_JOB_INTERVAL: 3s
@@ -98,6 +104,7 @@ services:
     environment:
       <<: *auth
       DB_SOURCE: *db
+      USER_SERVICE_URL: http://user-service:8080
       RABBIT_URL: *rabbit
       NOTIFICATION_QUEUE: notification_queue
       STATE_SERVICE_ADDRESS: state-service:50051

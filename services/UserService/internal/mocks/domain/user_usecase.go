@@ -103,6 +103,36 @@ func (_m *UserUsecase) ConfirmTelegramLink(ctx context.Context, code string, cha
 	return r0
 }
 
+// CreateManager provides a mock function with given fields: ctx, actor, m
+func (_m *UserUsecase) CreateManager(ctx context.Context, actor authkit.Claims, m domain.NewManager) (*domain.Profile, error) {
+	ret := _m.Called(ctx, actor, m)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateManager")
+	}
+
+	var r0 *domain.Profile
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, domain.NewManager) (*domain.Profile, error)); ok {
+		return rf(ctx, actor, m)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, authkit.Claims, domain.NewManager) *domain.Profile); ok {
+		r0 = rf(ctx, actor, m)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*domain.Profile)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, authkit.Claims, domain.NewManager) error); ok {
+		r1 = rf(ctx, actor, m)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // CreateSubscription provides a mock function with given fields: ctx, userID, s
 func (_m *UserUsecase) CreateSubscription(ctx context.Context, userID string, s domain.Subscription) (*domain.Subscription, error) {
 	ret := _m.Called(ctx, userID, s)
@@ -513,6 +543,24 @@ func (_m *UserUsecase) ListUsers(ctx context.Context, actor authkit.Role, f doma
 	}
 
 	return r0, r1, r2
+}
+
+// RecordStaffAction provides a mock function with given fields: ctx, actorID, action, meta
+func (_m *UserUsecase) RecordStaffAction(ctx context.Context, actorID string, action string, meta map[string]interface{}) error {
+	ret := _m.Called(ctx, actorID, action, meta)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordStaffAction")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, map[string]interface{}) error); ok {
+		r0 = rf(ctx, actorID, action, meta)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
 }
 
 // RecordView provides a mock function with given fields: ctx, userID, v

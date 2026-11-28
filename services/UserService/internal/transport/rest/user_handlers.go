@@ -21,6 +21,11 @@ func (s *Server) respondError(c *gin.Context, err error) {
 	case errors.Is(err, domain.ErrUserNotFound), errors.Is(err, domain.ErrSubscriptionNotFound),
 		errors.Is(err, domain.ErrNotFound):
 		abort(c, http.StatusNotFound, "not found")
+	case errors.Is(err, domain.ErrEmailTaken):
+		abort(c, http.StatusConflict, domain.ErrEmailTaken.Error())
+	case errors.Is(err, domain.ErrIdentityUnavailable):
+		s.logger.Error("identity provider failed", slog.Any("error", err))
+		abort(c, http.StatusServiceUnavailable, domain.ErrIdentityUnavailable.Error())
 	case errors.Is(err, domain.ErrForbidden):
 		abort(c, http.StatusForbidden, "insufficient permissions")
 	case errors.Is(err, domain.ErrAccountBlocked):

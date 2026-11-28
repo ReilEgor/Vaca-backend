@@ -24,6 +24,10 @@ func TestParseSalary(t *testing.T) {
 		"4000 EUR":         {4400, 4400},
 		"$5,000":           {5000, 5000},
 		"13 salaries, 50$": {},
+		// the forms jobs.dou.ua uses
+		"$11700–16700": {11700, 16700},
+		"від $1200":    {1200, 1200},
+		"до $2600":     {2600, 2600},
 	} {
 		assert.Equal(t, want, ParseSalary(in, rates), in)
 	}
@@ -33,6 +37,15 @@ func TestClassifiers(t *testing.T) {
 	assert.Equal(t, []string{"C#", "C++", "Go", "Node.js"}, Skills("golang, C++ / C# and Node.js."))
 	assert.Equal(t, []string{".NET"}, Skills("ASP.NET developer"))
 	assert.Empty(t, Skills("our net profit is good"))
+	for _, text := range []string{"Backend on Go", "Python/Go developer", "(Go)", "Go, gRPC", "GOLANG"} {
+		assert.Contains(t, Skills(text), "Go", text)
+	}
+	for _, text := range []string{
+		"a go/no-go decision", "Go/No-Go meeting", "Go-to-market strategy", "see how far we can go.",
+		"first to go public", "Go to our website",
+	} {
+		assert.NotContains(t, Skills(text), "Go", text)
+	}
 
 	for title, want := range map[string]string{
 		"Senior Go dev": LevelSenior, "Team Lead": LevelLead, "Middle QA": LevelMiddle,

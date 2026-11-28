@@ -10,13 +10,17 @@ import (
 	"syscall"
 
 	"github.com/ReilEgor/Vaca/authkit"
+	"github.com/ReilEgor/Vaca/authkit/ginauth"
+	"github.com/ReilEgor/Vaca/dbkit"
 	"github.com/caarlos0/env/v11"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/broker/rabbitmq"
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/channels"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/clients"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/config"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/domain"
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/monitor"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/repository/postgres"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/transport/rest"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/usecase"
@@ -62,12 +66,17 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("keycloak verifier: %w", err)
 	}
 
-	var sender domain.Sender = clients.LogSender{}
-	if cfg.TelegramToken != "" {
-		sender = clients.NewTelegram(cfg.TelegramAPIURL, cfg.TelegramToken)
-	} else {
-		slog.Warn("TELEGRAM_BOT_TOKEN is empty: messages are only logged")
+	secrets, err := dbkit.NewSecrets(cfg.SettingsKey)
+	if err != nil {
+		return fmt.Errorf("settings key: %w", err)
 	}
+	if cfg.TelegramToken == "" {
+		slog.Warn("TELEGRAM_BOT_TOKEN is empty: messages are only logged until a token is saved in the settings")
+	}
+	// The token and the limits can be changed by an administrator while the service runs.
+	sender := channels.NewManager(repo, secrets, cfg.TelegramToken, func(token string) domain.Sender {
+		return clients.NewTelegram(cfg.TelegramAPIURL, token)
+	}, clients.LogSender{})
 
 	users := clients.NewUserService(cfg.UserServiceURL, cfg.InternalToken)
 	notifier := usecase.NewNotifier(repo, users, sender, usecase.Options{
@@ -77,10 +86,23 @@ func run(ctx context.Context) error {
 		Lease:              cfg.Lease,
 		BatchSize:          cfg.BatchSize,
 		DigestSize:         cfg.DigestSize,
+		Limits:             sender.Limits,
+	})
+	health := monitor.New(monitor.ParseTargets(cfg.MonitorTargets), func(ctx context.Context, s monitor.Status) {
+		title, body := "Service is down: "+s.Name, s.Error
+		if s.Healthy {
+			title, body = "Service is back: "+s.Name, "It answers again."
+		}
+		if notifyErr := notifier.NotifyAdmins(ctx, "monitor:"+s.Name, title, body); notifyErr != nil {
+			slog.Error("cannot tell the administrators", slog.Any("error", notifyErr))
+		}
 	})
 	server := rest.NewServer(notifier, verifier, users, sender, rest.Config{
 		InternalToken: cfg.InternalToken,
 		WebhookSecret: cfg.TelegramWebhookSecret,
+		Channels:      sender,
+		Monitor:       health,
+		Audit:         ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken),
 	})
 	subscriber := rabbitmq.NewSubscriber(channel, cfg.Queue, notifier.HandleVacancies)
 
@@ -89,6 +111,10 @@ func run(ctx context.Context) error {
 	group.Go(func() error { return subscriber.Listen(groupCtx) })
 	group.Go(func() error {
 		notifier.Run(groupCtx, cfg.DispatchInterval)
+		return nil
+	})
+	group.Go(func() error {
+		health.Run(groupCtx, cfg.MonitorInterval)
 		return nil
 	})
 	if err = group.Wait(); err != nil {

@@ -156,6 +156,14 @@ type TelegramCode struct {
 	ExpiresAt time.Time
 }
 
+// NewManager is the account an administrator creates; the password is temporary.
+type NewManager struct {
+	Email     string `json:"email"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Password  string `json:"password"`
+}
+
 // Activity is an audit record of an action of or on a user.
 type Activity struct {
 	ID        int64          `json:"id"`
@@ -182,6 +190,8 @@ const (
 	ActionPlanChanged      = "plan_changed"
 	ActionBlocked          = "blocked"
 	ActionUnblocked        = "unblocked"
+	ActionManagerCreated   = "manager_created"
+	ActionAccountDeleted   = "account_deleted"
 )
 
 // Page is a window over an ordered list.
@@ -196,6 +206,7 @@ type Recipient struct {
 	DisplayName   string               `json:"display_name"`
 	ChatID        int64                `json:"chat_id"`
 	Plan          Plan                 `json:"plan"`
+	Role          Role                 `json:"role"`
 	Settings      NotificationSettings `json:"settings"`
 	Subscriptions []Subscription       `json:"subscriptions"`
 }

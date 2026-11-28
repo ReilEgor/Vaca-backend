@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/ReilEgor/Vaca/authkit/ginauth"
@@ -23,10 +25,12 @@ const (
 	defaultPage   = 20
 	defaultTop    = 15
 	defaultMonths = 6
+	maxKeywords   = 100
 )
 
 // Reader and Writer are what the handlers need from the store.
 type Reader interface {
+	Sources(ctx context.Context) ([]SourceInfo, error)
 	Get(ctx context.Context, id int64, includeHidden bool) (*Item, error)
 	Search(ctx context.Context, f Filter) ([]Item, int64, error)
 	History(ctx context.Context, id int64) ([]Change, error)
@@ -51,20 +55,25 @@ type Writer interface {
 type Repository interface {
 	Reader
 	Writer
+	Statistics
 }
 
 type api struct {
 	repo  Repository
+	tasks Dispatcher
 	rates Rates
 	now   func() time.Time
 }
 
 // NewHandler serves the catalog and analytics API. Reading is public for analytics; vacancies need
-// a signed-in user; moderation needs a manager and archiving an admin.
-func NewHandler(repo Repository, rates Rates, verifier authkit.Verifier) http.Handler {
-	a := &api{repo: repo, rates: rates, now: time.Now}
+// a signed-in user; moderation and starting the scrapers need a manager, archiving an admin.
+// Staff changes are handed to audit, which may be nil.
+func NewHandler(
+	repo Repository, tasks Dispatcher, rates Rates, verifier authkit.Verifier, audit ginauth.Recorder,
+) http.Handler {
+	a := &api{repo: repo, tasks: tasks, rates: rates, now: time.Now}
 	r := gin.New()
-	r.Use(gin.Recovery())
+	r.Use(gin.Recovery(), ginauth.Audit(audit))
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
@@ -74,10 +83,12 @@ func NewHandler(repo Repository, rates Rates, verifier authkit.Verifier) http.Ha
 	analytics.GET("/hubs", a.hubs)
 	analytics.GET("/formats", a.formats)
 	analytics.GET("/report", ginauth.Authenticate(verifier), ginauth.RequireRole(authkit.RoleManager), a.report)
+	a.insightRoutes(analytics, verifier)
 
 	cat := r.Group("/api/v1/catalog", ginauth.Authenticate(verifier))
 	cat.GET("/vacancies", a.search)
 	cat.GET("/vacancies/:id", a.get)
+	cat.GET("/sources", a.sources)
 
 	manager := cat.Group("", ginauth.RequireRole(authkit.RoleManager))
 	manager.POST("/vacancies", a.create)
@@ -86,6 +97,7 @@ func NewHandler(repo Repository, rates Rates, verifier authkit.Verifier) http.Ha
 	manager.GET("/vacancies/:id/history", a.history)
 	manager.GET("/stats", a.stats)
 	manager.GET("/runs", a.runs)
+	manager.POST("/runs", a.startRun)
 
 	cat.POST("/archive", ginauth.RequireRole(authkit.RoleAdmin), a.archive)
 	return r
@@ -238,6 +250,19 @@ func (a *api) runs(c *gin.Context) {
 		items, err := a.repo.Runs(c.Request.Context(), c.Query("source"), f.From, f.To)
 		respond(c, http.StatusOK, gin.H{"items": items}, err)
 	}
+}
+
+// startRun queues a scrape; its outcome appears in the journal under the returned task.
+func (a *api) startRun(c *gin.Context) {
+	var req struct {
+		Keywords string `json:"keywords"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || utf8.RuneCountInString(req.Keywords) > maxKeywords {
+		fail(c, http.StatusBadRequest, "keywords must be a string of at most 100 characters")
+		return
+	}
+	id, err := a.tasks.Dispatch(c.Request.Context(), strings.Fields(req.Keywords))
+	respond(c, http.StatusAccepted, gin.H{"task_id": id}, err)
 }
 
 func (a *api) archive(c *gin.Context) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ReilEgor/Vaca/services/UserService/internal/config"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
+	"github.com/ReilEgor/Vaca/services/UserService/internal/keycloak"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/repository/postgres"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/transport/rest"
 	"github.com/ReilEgor/Vaca/services/UserService/internal/usecase"
@@ -42,6 +43,13 @@ func provideLimits(cfg *config.Config) usecase.Limits {
 	}
 }
 
+func provideIdentity(cfg *config.Config) *keycloak.Admin {
+	return keycloak.New(keycloak.Config{
+		BaseURL: cfg.KeycloakAdminURL, Realm: cfg.KeycloakRealm,
+		ClientID: cfg.KeycloakClientID, ClientSecret: cfg.KeycloakClientSecret,
+	})
+}
+
 func provideServer(uc domain.UserUsecase, v authkit.Verifier, cfg *config.Config) *rest.Server {
 	return rest.NewServer(uc, v, cfg.InternalToken)
 }
@@ -62,6 +70,8 @@ var repositorySet = wire.NewSet(
 
 var usecaseSet = wire.NewSet(
 	provideLimits,
+	provideIdentity,
+	wire.Bind(new(domain.IdentityProvider), new(*keycloak.Admin)),
 	wire.Struct(new(usecase.Deps), "*"),
 	usecase.NewUserInteractor,
 	wire.Bind(new(domain.UserUsecase), new(*usecase.UserInteractor)),

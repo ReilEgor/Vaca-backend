@@ -121,11 +121,16 @@ in_catalog() { curl -sS -H "Authorization: Bearer $USER_TOKEN" "$API/catalog/vac
 wait_for "the vacancy in the catalog" in_catalog
 delivered() { curl -sS -H "Authorization: Bearer $USER_TOKEN" "$API/notifications" | grep -q '"status":"sent"'; }
 wait_for "the notification" delivered
+# The statistics are recalculated on a schedule; the administrator does not wait for it.
+expect "user cannot recalculate" 403 POST "$API/analytics/refresh" "$USER_TOKEN"
+expect "recalculate" 204 POST "$API/analytics/refresh" "$ADMIN_TOKEN"
 expect "analytics" 200 GET "$API/analytics/demand?skill=go" ""
 printf '%s' "$BODY" | grep -q '"vacancies":1' || {
 	echo "error: analytics does not count the vacancy: $BODY" >&2
 	exit 1
 }
+
+expect "dashboard cards" 200 GET "$API/analytics/insights" ""
 
 step "subscribe, upgrade the limit, refund"
 expect "plans" 200 GET "$API/billing/plans" ""
@@ -147,6 +152,17 @@ expect "manager blocks" 204 POST "$API/admin/users/$USER_ID/block" "$MANAGER_TOK
 expect "blocked user" 403 GET "$API/users/me" "$USER_TOKEN"
 expect "admin unblocks" 204 POST "$API/admin/users/$USER_ID/unblock" "$ADMIN_TOKEN"
 expect "unblocked user" 200 GET "$API/users/me" "$USER_TOKEN"
+
+step "administration"
+expect "manager cannot create managers" 403 POST "$API/admin/managers" "$MANAGER_TOKEN" '{}'
+expect "new manager" 201 POST "$API/admin/managers" "$ADMIN_TOKEN" \
+	"{\"email\":\"second@smoke.test\",\"first_name\":\"Second\",\"last_name\":\"Manager\",\"password\":\"$PASSWORD\"}"
+NEW_ID=$(printf '%s' "$BODY" | json 'd["id"]')
+expect "delete the manager" 204 DELETE "$API/admin/users/$NEW_ID" "$ADMIN_TOKEN"
+expect "sources" 200 GET "$API/catalog/sources" "$MANAGER_TOKEN"
+expect "channel settings" 200 GET "$API/notifications/admin/channels" "$ADMIN_TOKEN"
+expect "gateway settings" 200 GET "$API/billing/admin/gateway" "$ADMIN_TOKEN"
+expect "service states" 200 GET "$API/notifications/admin/services" "$ADMIN_TOKEN"
 
 step "internal routes are not public"
 expect "recipients through nginx" 404 GET "http://localhost:18880/internal/recipients" ""

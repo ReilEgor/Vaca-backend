@@ -12,6 +12,9 @@ type Config struct {
 	NotificationServiceURL string `env:"NOTIFICATION_SERVICE_URL" envDefault:"http://notification-service:8080"`
 	InternalToken          string `env:"INTERNAL_TOKEN"`
 
+	// SettingsKey encrypts the secrets the administrator stores; without it none can be saved.
+	SettingsKey string `env:"SETTINGS_KEY"`
+
 	KeycloakJWKSURL string `env:"KEYCLOAK_JWKS_URL" envDefault:"http://keycloak:8080/realms/vaca_realm/protocol/openid-connect/certs"`
 	KeycloakIssuer  string `env:"KEYCLOAK_ISSUER"`
 

@@ -24,6 +24,7 @@ type fixture struct {
 	library     *mocks.LibraryRepository
 	telegram    *mocks.TelegramRepository
 	activity    *mocks.ActivityRepository
+	identity    *mocks.IdentityProvider
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -34,6 +35,7 @@ func newFixture(t *testing.T) *fixture {
 		library:     mocks.NewLibraryRepository(t),
 		telegram:    mocks.NewTelegramRepository(t),
 		activity:    mocks.NewActivityRepository(t),
+		identity:    mocks.NewIdentityProvider(t),
 	}
 	f.uc = NewUserInteractor(Deps{
 		Profiles:    f.profiles,
@@ -41,6 +43,7 @@ func newFixture(t *testing.T) *fixture {
 		Library:     f.library,
 		Telegram:    f.telegram,
 		Activity:    f.activity,
+		Identity:    f.identity,
 	}, Limits{DefaultPlanSubscriptions: 2, ProPlanSubscriptions: 5, TelegramCodeTTL: 10 * time.Minute})
 	f.uc.now = func() time.Time { return fixedNow }
 	return f
@@ -456,6 +459,8 @@ func TestAdminRules(t *testing.T) {
 		f := newFixture(t)
 		f.profiles.On("Get", ctx, "t2").Return(targetManager, nil)
 		f.profiles.On("Delete", ctx, "t2").Return(nil)
+		f.identity.On("Delete", ctx, "t2").Return(nil)
+		f.allowAudit()
 
 		require.NoError(t, f.uc.DeleteUser(ctx, admin, "t2"))
 	})

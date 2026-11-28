@@ -13,7 +13,21 @@ import (
 const (
 	rateWindow = time.Hour
 	maxBackoff = 6 * time.Hour
+	// disabledRecheck is how soon a message of a disabled channel is looked at again.
+	disabledRecheck = time.Minute
 )
+
+func (n *Notifier) limits(ctx context.Context) (perHour, attempts int) {
+	if n.opts.Limits == nil {
+		return n.opts.PerUserHourlyLimit, n.opts.MaxAttempts
+	}
+	return n.opts.Limits(ctx, n.opts.PerUserHourlyLimit, n.opts.MaxAttempts)
+}
+
+func (n *Notifier) maxAttempts(ctx context.Context) int {
+	_, attempts := n.limits(ctx)
+	return attempts
+}
 
 // Run delivers due notifications every interval until the context is canceled.
 func (n *Notifier) Run(ctx context.Context, interval time.Duration) {
@@ -97,7 +111,8 @@ func (n *Notifier) deliver(ctx context.Context, group []domain.Notification, now
 	if err != nil {
 		return fmt.Errorf("count deliveries: %w", err)
 	}
-	if sent >= n.opts.PerUserHourlyLimit {
+	perHour, _ := n.limits(ctx)
+	if sent >= perHour {
 		if err = n.repo.Postpone(ctx, ids(group), now.Add(rateWindow)); err != nil {
 			return fmt.Errorf("postpone: %w", err)
 		}
@@ -116,7 +131,15 @@ func (n *Notifier) deliver(ctx context.Context, group []domain.Notification, now
 		text = string(r[:maxTextRunes])
 	}
 
-	if err = n.sender.Send(ctx, group[0].ChatID, text); err != nil {
+	err = n.sender.Send(ctx, group[0].ChatID, text)
+	if errors.Is(err, domain.ErrChannelDisabled) {
+		// Waiting for the channel is not a failed attempt.
+		if err = n.repo.Postpone(ctx, ids(group), now.Add(disabledRecheck)); err != nil {
+			return fmt.Errorf("postpone: %w", err)
+		}
+		return nil
+	}
+	if err != nil {
 		return n.fail(ctx, group, now, err)
 	}
 	if err = n.repo.MarkSent(ctx, userID, ids(group), now); err != nil {
@@ -135,7 +158,7 @@ func (n *Notifier) fail(ctx context.Context, group []domain.Notification, now ti
 	n.logger.Warn("delivery failed", slog.String("user_id", group[0].UserID),
 		slog.Int("attempt", attempts), slog.Any("error", cause))
 
-	if errors.Is(cause, domain.ErrPermanent) || attempts >= n.opts.MaxAttempts {
+	if errors.Is(cause, domain.ErrPermanent) || attempts >= n.maxAttempts(ctx) {
 		if err := n.repo.MarkFailed(ctx, ids(group), cause.Error()); err != nil {
 			return fmt.Errorf("mark failed: %w", err)
 		}

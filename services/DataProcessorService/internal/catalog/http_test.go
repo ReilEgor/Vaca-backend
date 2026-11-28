@@ -12,6 +12,7 @@ import (
 	"github.com/ReilEgor/Vaca/authkit"
 	"github.com/ReilEgor/Vaca/authkit/mocks"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
@@ -19,8 +20,9 @@ import (
 )
 
 type fakeRepo struct {
-	err    error
-	filter *Filter
+	err      error
+	filter   *Filter
+	keywords *[]string
 }
 
 func (f fakeRepo) Get(context.Context, int64, bool) (*Item, error) { return &Item{}, f.err }
@@ -39,6 +41,14 @@ func (f fakeRepo) Demand(context.Context, AnalyticsFilter, int) ([]Group, error)
 func (f fakeRepo) Hubs(context.Context, AnalyticsFilter) ([]Group, error)        { return nil, f.err }
 func (f fakeRepo) Formats(context.Context, AnalyticsFilter) ([]Group, error)     { return nil, f.err }
 func (f fakeRepo) Report(context.Context, AnalyticsFilter) (*Report, error)      { return &Report{}, f.err }
+func (f fakeRepo) Insights(context.Context, AnalyticsFilter) (*Insights, error) {
+	return &Insights{}, f.err
+}
+func (f fakeRepo) SkillsOf(context.Context, []int64) ([]SkillCount, error) { return nil, f.err }
+func (f fakeRepo) Rules(context.Context) (*Rules, error)                   { return &Rules{}, f.err }
+func (f fakeRepo) SaveRules(context.Context, Rules) error                  { return f.err }
+func (f fakeRepo) Refresh(context.Context) error                           { return f.err }
+func (f fakeRepo) Sources(context.Context) ([]SourceInfo, error)           { return nil, f.err }
 func (f fakeRepo) Runs(context.Context, string, time.Time, time.Time) ([]outPkg.ScrapeRun, error) {
 	return nil, f.err
 }
@@ -46,6 +56,13 @@ func (f fakeRepo) Create(context.Context, Vacancy, string) (int64, error) { retu
 func (f fakeRepo) Update(context.Context, int64, Edit, string) error      { return f.err }
 func (f fakeRepo) Delete(context.Context, int64) error                    { return f.err }
 func (f fakeRepo) ArchiveStale(context.Context, time.Time) (int64, error) { return 2, f.err }
+
+func (f fakeRepo) Dispatch(_ context.Context, keywords []string) (uuid.UUID, error) {
+	if f.keywords != nil {
+		*f.keywords = keywords
+	}
+	return uuid.Nil, f.err
+}
 
 func call(t *testing.T, repo fakeRepo, role authkit.Role, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -57,7 +74,7 @@ func call(t *testing.T, repo fakeRepo, role authkit.Role, method, path, body str
 		req.Header.Set("Authorization", "Bearer tok")
 	}
 	rec := httptest.NewRecorder()
-	NewHandler(repo, rates, v).ServeHTTP(rec, req)
+	NewHandler(repo, repo, rates, v, nil).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -75,8 +92,10 @@ func TestRoutes(t *testing.T) {
 		{http.MethodDelete, c + "/vacancies/1", "", authkit.RoleManager, 204},
 		{http.MethodGet, c + "/vacancies/1/history", "", authkit.RoleManager, 200},
 		{http.MethodGet, c + "/stats", "", authkit.RoleManager, 200},
+		{http.MethodGet, c + "/sources", "", authkit.RoleUser, 200},
 		{http.MethodGet, c + "/runs", "", authkit.RoleManager, 200},
 		{http.MethodPost, c + "/archive", `{"older_than_days":30}`, authkit.RoleAdmin, 200},
+		{http.MethodPost, c + "/runs", `{"keywords":"go"}`, authkit.RoleManager, 202},
 		{http.MethodGet, "/api/v1/analytics/report", "", authkit.RoleManager, 200},
 	}
 	for _, r := range routes {
@@ -106,6 +125,8 @@ func TestValidation(t *testing.T) {
 		{http.MethodPatch, c + "/vacancies/1", `{"title":""}`},
 		{http.MethodPatch, c + "/vacancies/1", `[`},
 		{http.MethodPost, c + "/archive", `{"older_than_days":0}`},
+		{http.MethodPost, c + "/runs", `{"keywords":5}`},
+		{http.MethodPost, c + "/runs", `{"keywords":"` + strings.Repeat("a", maxKeywords+1) + `"}`},
 		{http.MethodGet, "/api/v1/analytics/hubs?from=yesterday", ""},
 		{http.MethodGet, "/api/v1/analytics/hubs?from=2026-05-02&to=2026-05-01", ""},
 	} {
@@ -123,4 +144,13 @@ func TestOnlyModeratorsSeeOtherStatuses(t *testing.T) {
 		"/api/v1/catalog/vacancies?status=hidden&limit=-1", "")
 	assert.Equal(t, "hidden", got.Status)
 	assert.Equal(t, defaultPage, got.Limit)
+}
+
+func TestStartRunSplitsKeywords(t *testing.T) {
+	var got []string
+	rec := call(t, fakeRepo{keywords: &got}, authkit.RoleManager, http.MethodPost, "/api/v1/catalog/runs",
+		`{"keywords":"  senior   golang "}`)
+
+	assert.Equal(t, http.StatusAccepted, rec.Code)
+	assert.Equal(t, []string{"senior", "golang"}, got)
 }

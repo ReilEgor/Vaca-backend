@@ -8,4 +8,5 @@ scrape_configs:
       - targets:
           - "coordinator-service:8080"
           - "dou-scraper:8080"
+          - "djinni-scraper:8080"
           - "dataprocessor-service:8080"
