@@ -512,3 +512,16 @@ func TestAuditFailureDoesNotBreakTheRequest(t *testing.T) {
 
 	require.NoError(t, f.uc.SaveVacancy(context.Background(), "u1", domain.VacancyRef{VacancyID: "v1"}))
 }
+
+func TestApplyPlan(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.allowAudit()
+	until := fixedNow.Add(time.Hour)
+	f.profiles.On("SetPlan", ctx, "u1", domain.PlanPro, &until).Return(nil)
+	f.profiles.On("SetPlan", ctx, "u1", domain.PlanDefault, (*time.Time)(nil)).Return(nil)
+
+	require.NoError(t, f.uc.ApplyPlan(ctx, "u1", domain.PlanPro, &until))
+	require.NoError(t, f.uc.ApplyPlan(ctx, "u1", domain.PlanDefault, &until))
+	require.ErrorIs(t, f.uc.ApplyPlan(ctx, "u1", "gold", nil), domain.ErrInvalidInput)
+}

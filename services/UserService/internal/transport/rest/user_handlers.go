@@ -344,3 +344,16 @@ func (s *Server) listRecipients(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, listResponse[domain.Recipient]{Items: items, Total: int64(len(items))})
 }
+
+func (s *Server) applyPlan(c *gin.Context) {
+	var req setPlanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badRequest(c, "invalid request body")
+		return
+	}
+	if err := s.uc.ApplyPlan(c.Request.Context(), c.Param("id"), req.Plan, req.ExpiresAt); err != nil {
+		s.respondError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

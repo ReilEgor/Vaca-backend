@@ -19,6 +19,24 @@ type UserUsecase struct {
 	mock.Mock
 }
 
+// ApplyPlan provides a mock function with given fields: ctx, userID, plan, expiresAt
+func (_m *UserUsecase) ApplyPlan(ctx context.Context, userID string, plan domain.Plan, expiresAt *time.Time) error {
+	ret := _m.Called(ctx, userID, plan, expiresAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ApplyPlan")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, domain.Plan, *time.Time) error); ok {
+		r0 = rf(ctx, userID, plan, expiresAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // Authenticate provides a mock function with given fields: ctx, claims
 func (_m *UserUsecase) Authenticate(ctx context.Context, claims authkit.Claims) (*domain.Profile, error) {
 	ret := _m.Called(ctx, claims)
