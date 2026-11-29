@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"context"
+	"net/url"
 	"testing"
 	"time"
 
@@ -33,6 +34,51 @@ func newTestStore(t *testing.T) *Store {
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
 	return NewStore(pool, rates)
+}
+
+func TestRankedSearch(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	add := func(title, requirements, salary string) {
+		v, ok := Normalize(outPkg.Vacancy{
+			Title: title, Company: title, Location: "Remote", Requirements: requirements, Salary: salary,
+			Link: "https://jobs.dou.ua/" + url.PathEscape(title),
+		}, Rates{UAHPerUSD: 40, EURToUSD: 1.1})
+		require.True(t, ok)
+		_, err := store.Create(ctx, v, "")
+		require.NoError(t, err)
+	}
+	add("Senior PHP developer", "PHP, MySQL", "$2000")
+	add("Middle Go developer", "golang, docker", "$3500")
+	add("Middle backend developer", "golang, kafka", "$3500")
+
+	f := Filter{Status: "active", Limit: 2, ByMatch: true, Candidate: NewCandidate("Go, Docker", "middle", "", 3000)}
+	best, total, err := store.Search(ctx, f)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, total)
+	require.Len(t, best, 2)
+	assert.Equal(t, "Middle Go developer", best[0].Title)
+	assert.Equal(t, 100, best[0].Match.Percent)
+	assert.Equal(t, "Middle backend developer", best[1].Title)
+	assert.Equal(t, []string{"Kafka"}, best[1].Match.Missing)
+
+	f.Offset = 2
+	rest, _, err := store.Search(ctx, f)
+	require.NoError(t, err)
+	require.Len(t, rest, 1)
+	assert.Equal(t, "Senior PHP developer", rest[0].Title)
+
+	f.Offset = 10
+	none, _, err := store.Search(ctx, f)
+	require.NoError(t, err)
+	assert.Empty(t, none)
+
+	// without sorting by match the percent is still shown, newest first
+	f.Offset, f.ByMatch = 0, false
+	newest, _, err := store.Search(ctx, f)
+	require.NoError(t, err)
+	assert.Equal(t, "Middle backend developer", newest[0].Title)
+	assert.NotNil(t, newest[0].Match)
 }
 
 func TestStore(t *testing.T) {

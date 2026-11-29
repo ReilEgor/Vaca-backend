@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,8 @@ type Item struct {
 	Status       string    `json:"status"`
 	CreatedAt    time.Time `json:"created_at"`
 	LastSeenAt   time.Time `json:"last_seen_at"`
+	// Match is set when the request tells what the user is looking for.
+	Match *Match `json:"match,omitempty"`
 }
 
 // Filter narrows a search; empty fields match everything.
@@ -63,6 +66,10 @@ type Filter struct {
 	Status     string
 	Limit      int
 	Offset     int
+
+	// Candidate is the profile of the user; ByMatch orders the results by how well they suit it.
+	Candidate Candidate
+	ByMatch   bool
 }
 
 // Store keeps the vacancies in PostgreSQL.
@@ -218,23 +225,35 @@ func (s *Store) Get(ctx context.Context, id int64, includeHidden bool) (*Item, e
 	return &i, nil
 }
 
-// Results are ranked by relevance (title matches weigh more) and then by freshness.
-const searchQuery = `
-SELECT ` + itemColumns + `, COUNT(*) OVER ()
-FROM vacancies
+const searchWhere = `
 WHERE ($1 = '' OR search_vector @@ websearch_to_tsquery('simple', $1))
   AND ($2 = '' OR location ILIKE '%' || $2 || '%' OR city ILIKE $2)
   AND ($3 = '' OR source = $3)
   AND ($4 = '' OR experience = $4)
   AND ($5 = '' OR work_format = $5)
   AND ($6 = '' OR $6 ILIKE ANY (skills))
-  AND status = $7
+  AND status = $7`
+
+// Results are ranked by relevance (title matches weigh more) and then by freshness.
+const searchOrder = `
 ORDER BY CASE WHEN $1 = '' THEN 0 ELSE ts_rank(search_vector, websearch_to_tsquery('simple', $1)) END DESC,
-         created_at DESC, id DESC
+         created_at DESC, id DESC`
+
+const searchQuery = `SELECT ` + itemColumns + `, COUNT(*) OVER () FROM vacancies` + searchWhere + searchOrder + `
 LIMIT $8 OFFSET $9`
+
+// maxRanked bounds how many of the matching vacancies are compared with a profile.
+const maxRanked = 5000
+
+const rankQuery = `SELECT id, COALESCE(location, ''), salary_min, salary_max, experience, work_format, skills,
+COUNT(*) OVER () FROM vacancies` + searchWhere + searchOrder + `
+LIMIT $8`
 
 // Search returns a page of vacancies and the number of matches.
 func (s *Store) Search(ctx context.Context, f Filter) ([]Item, int64, error) {
+	if f.ByMatch && !f.Candidate.Empty() {
+		return s.ranked(ctx, f)
+	}
 	rows, err := s.db.Query(ctx, searchQuery, f.Query, escapeLike(f.Location), f.Source, f.Experience,
 		f.WorkFormat, escapeLike(f.Skill), f.Status, f.Limit, f.Offset)
 	if err != nil {
@@ -255,7 +274,66 @@ func (s *Store) Search(ctx context.Context, f Filter) ([]Item, int64, error) {
 	if err = rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("read search: %w", err)
 	}
+	f.Candidate.annotate(out)
 	return out, total, nil
+}
+
+// ranked compares every matching vacancy with the profile and returns the requested page of the best.
+// Equal matches keep the order of an ordinary search.
+func (s *Store) ranked(ctx context.Context, f Filter) ([]Item, int64, error) {
+	rows, err := s.db.Query(ctx, rankQuery, f.Query, escapeLike(f.Location), f.Source, f.Experience,
+		f.WorkFormat, escapeLike(f.Skill), f.Status, maxRanked)
+	if err != nil {
+		return nil, 0, fmt.Errorf("rank: %w", err)
+	}
+	type scored struct {
+		id      int64
+		percent int
+	}
+	var (
+		all   []scored
+		total int64
+		v     Item
+	)
+	_, err = pgx.ForEachRow(rows, []any{
+		&v.ID, &v.Location, &v.SalaryMin, &v.SalaryMax, &v.Experience, &v.WorkFormat, &v.Skills, &total,
+	}, func() error {
+		all = append(all, scored{id: v.ID, percent: f.Candidate.Score(v).Percent})
+		return nil
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("read ranking: %w", err)
+	}
+	slices.SortStableFunc(all, func(a, b scored) int { return b.percent - a.percent })
+	if f.Offset >= len(all) {
+		return []Item{}, min(total, maxRanked), nil
+	}
+	all = all[f.Offset:min(f.Offset+f.Limit, len(all))]
+	ids := make([]int64, len(all))
+	for i, a := range all {
+		ids[i] = a.id
+	}
+
+	page, err := s.db.Query(ctx, `SELECT `+itemColumns+` FROM vacancies WHERE id = ANY ($1)
+		ORDER BY array_position($1, id)`, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read ranked page: %w", err)
+	}
+	defer page.Close()
+	out := []Item{}
+	for page.Next() {
+		i, scanErr := scanItem(page)
+		if scanErr != nil {
+			return nil, 0, scanErr
+		}
+		i.Description, i.About = "", ""
+		out = append(out, i)
+	}
+	if err = page.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read ranked page: %w", err)
+	}
+	f.Candidate.annotate(out)
+	return out, min(total, maxRanked), nil
 }
 
 func escapeLike(s string) string {
