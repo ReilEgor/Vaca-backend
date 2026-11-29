@@ -21,6 +21,8 @@ type Config struct {
 	TelegramToken         string `env:"TELEGRAM_BOT_TOKEN"`
 	TelegramAPIURL        string `env:"TELEGRAM_API_URL"        envDefault:"https://api.telegram.org"`
 	TelegramWebhookSecret string `env:"TELEGRAM_WEBHOOK_SECRET"`
+	// TelegramPolling asks Telegram for messages instead of waiting for the webhook, for a machine it cannot reach.
+	TelegramPolling bool `env:"TELEGRAM_POLLING"`
 
 	// SettingsKey encrypts the secrets the administrator stores; without it none can be saved.
 	SettingsKey string `env:"SETTINGS_KEY"`

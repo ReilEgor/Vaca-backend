@@ -15,6 +15,7 @@ import (
 	"github.com/caarlos0/env/v11"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/bot"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/broker/rabbitmq"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/channels"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/clients"
@@ -113,6 +114,15 @@ func run(ctx context.Context) error {
 		notifier.Run(groupCtx, cfg.DispatchInterval)
 		return nil
 	})
+	if cfg.TelegramPolling {
+		poller := bot.NewPoller(cfg.TelegramAPIURL, sender.BotToken, func(ctx context.Context, u bot.Update) error {
+			return bot.Handle(ctx, users, sender, u)
+		})
+		group.Go(func() error {
+			poller.Run(groupCtx)
+			return nil
+		})
+	}
 	group.Go(func() error {
 		health.Run(groupCtx, cfg.MonitorInterval)
 		return nil
