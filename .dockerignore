@@ -1,0 +1,5 @@
+# The images are built from the repository root; secrets stay out of the build context.
+.git
+**/*.env
+**/.env*
+deployments/backups
