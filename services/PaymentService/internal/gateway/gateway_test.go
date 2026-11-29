@@ -47,6 +47,28 @@ func TestSettingsAndGuard(t *testing.T) {
 	assert.Equal(t, sealed, repo.stored.Secret, "an empty secret keeps the stored one")
 
 	require.ErrorIs(t, manager.Save(ctx, Settings{Provider: "stripe"}), domain.ErrInvalidInput)
+	repo.stored.MerchantID, repo.stored.Secret = "", nil
+	require.ErrorIs(t, manager.Save(ctx, Settings{Provider: LiqPay, MerchantID: "sandbox_pub"}), domain.ErrInvalidInput)
+	_, _, err = manager.Credentials(ctx)
+	require.Error(t, err)
+	require.NoError(t, manager.Save(ctx, Settings{Provider: LiqPay, MerchantID: "sandbox_pub", SecretKey: "priv"}))
+	public, private, err := manager.Credentials(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sandbox_pub", "priv"}, []string{public, private})
+	selected, _, err := manager.Mode(ctx)
+	require.NoError(t, err)
+	assert.True(t, selected)
+
+	own, other := &charger{}, &charger{}
+	router := Router{Sandbox: own, LiqPay: other}
+	_, err = router.Charge(ctx, "tok_x", 1, "USD", "k")
+	require.NoError(t, err)
+	_, err = router.Charge(ctx, "tok_lp_ip|card", 1, "USD", "k")
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 1}, []int{own.charged, other.charged})
+	_, err = router.Refund(ctx, "lp_order", 1, "k")
+	require.NoError(t, err)
+
 	noKey, err := dbkit.NewSecrets("")
 	require.NoError(t, err)
 	err = NewManager(repo, noKey).Save(ctx, Settings{Provider: Sandbox, SecretKey: "x"})

@@ -9,6 +9,7 @@ services:
       - KEYCLOAK_ADMIN_CLIENT_SECRET=${KEYCLOAK_ADMIN_CLIENT_SECRET:-change-me}
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak-themes/vaca:/opt/keycloak/themes/vaca:ro
 
   nginx:
     volumes:
@@ -62,6 +63,7 @@ services:
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
+      - TELEGRAM_POLLING=${TELEGRAM_POLLING:-false}
 
   payment-service:
     build:
@@ -82,6 +84,8 @@ services:
       - INTERNAL_TOKEN=${INTERNAL_TOKEN}
       - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
       - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
+      - SITE_URL=${SITE_URL:-http://localhost:5173}
+      - PUBLIC_API_URL=${PUBLIC_API_URL:-}
 
   # Reads the newest offers of DOU at the start and then on the schedule; the admin panel starts extra runs.
   dou-scraper:

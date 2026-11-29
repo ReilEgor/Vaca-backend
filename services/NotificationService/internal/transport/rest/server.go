@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ReilEgor/Vaca/authkit"
@@ -17,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/ReilEgor/Vaca/services/NotificationService/internal/bot"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/channels"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/domain"
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/monitor"
@@ -239,44 +239,17 @@ func (s *Server) notify(c *gin.Context) {
 	c.Status(http.StatusAccepted)
 }
 
-type update struct {
-	Message struct {
-		Text string `json:"text"`
-		Chat struct {
-			ID   int64  `json:"id"`
-			Type string `json:"type"`
-		} `json:"chat"`
-	} `json:"message"`
-}
-
-// webhook handles "/start CODE" or a bare code sent to the bot. It answers 200 even for a bad code,
-// otherwise Telegram would redeliver the update forever.
+// webhook takes an update Telegram pushes. It answers 200 even for a bad code, otherwise Telegram would
+// redeliver the update forever; 500 makes it retry later.
 func (s *Server) webhook(c *gin.Context) {
-	var u update
+	var u bot.Update
 	if err := c.ShouldBindJSON(&u); err != nil {
 		fail(c, http.StatusBadRequest, "invalid update")
 		return
 	}
-	chat := u.Message.Chat
-	code := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(u.Message.Text), "/start"))
-	if chat.ID == 0 || chat.Type != "private" {
-		c.Status(http.StatusOK)
+	if err := bot.Handle(c.Request.Context(), s.bot, s.sender, u); err != nil {
+		respondError(c, err)
 		return
-	}
-	reply := "Send the code shown in your Vaca profile to link this chat."
-	if code != "" {
-		switch err := s.bot.LinkTelegram(c.Request.Context(), code, chat.ID); {
-		case err == nil:
-			reply = "Done! This chat will receive your Vaca notifications."
-		case errors.Is(err, domain.ErrInvalidInput):
-			reply = "The code is invalid or expired. Generate a new one in your profile."
-		default:
-			respondError(c, err) // 500 makes Telegram retry later
-			return
-		}
-	}
-	if err := s.sender.Send(c.Request.Context(), chat.ID, reply); err != nil {
-		slog.Warn("bot reply failed", slog.Any("error", err))
 	}
 	c.Status(http.StatusOK)
 }

@@ -154,3 +154,26 @@ func TestStartRunSplitsKeywords(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, rec.Code)
 	assert.Equal(t, []string{"senior", "golang"}, got)
 }
+
+func TestSearchByProfile(t *testing.T) {
+	var got Filter
+	rec := call(t, fakeRepo{filter: &got}, authkit.RoleUser, http.MethodGet,
+		"/api/v1/catalog/vacancies?sort=match&my_stack=golang,docker&my_level=middle&my_city=Lviv&my_salary=3000", "")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.True(t, got.ByMatch)
+	assert.Equal(
+		t,
+		Candidate{Skills: []string{"Go", "Docker"}, Level: "middle", City: "Lviv", Salary: 3000},
+		got.Candidate,
+	)
+
+	rec = call(t, fakeRepo{filter: &got}, authkit.RoleUser, http.MethodGet, "/api/v1/catalog/vacancies", "")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.False(t, got.ByMatch)
+	assert.True(t, got.Candidate.Empty())
+
+	// the fake vacancy knows nothing about itself, so it is half a match
+	rec = call(t, fakeRepo{}, authkit.RoleUser, http.MethodGet, "/api/v1/catalog/vacancies/1?my_stack=go", "")
+	assert.Contains(t, rec.Body.String(), `"match":{"percent":50`)
+}

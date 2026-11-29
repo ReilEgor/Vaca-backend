@@ -1,0 +1,73 @@
+# Operations: database backups and monitoring. Add it to the stack that is running:
+#   docker compose -f docker-compose.yml -f docker-compose.vaca.yml -f docker-compose.ops.yml up -d
+# For the demo stack see docker-compose.ops.demo.yml.
+#
+# Grafana: http://localhost:3000 (admin, GRAFANA_PASSWORD or "admin"), Prometheus: http://localhost:9090.
+# PROMETHEUS_PORT and GRAFANA_PORT move them when the ports are taken.
+services:
+  # A copy of all databases every 10 minutes (ТЗ 4.2), see backup/restore.sh to bring one back.
+  # The copies hold personal data and password hashes: keep them private, and copy them to another
+  # machine to survive the loss of this one.
+  backup:
+    image: ${BACKUP_PG_IMAGE:-postgres:15-alpine} # the major version of the postgres service
+    entrypoint: [ "sh", "/scripts/backup.sh" ]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-600}
+      BACKUP_KEEP_HOURS: ${BACKUP_KEEP_HOURS:-72}
+    volumes:
+      - ./backup:/scripts:ro
+      - ./backups:/backups
+    healthcheck:
+      # Unhealthy when no copy has succeeded for 15 minutes.
+      test: [ "CMD-SHELL", "test -n \"$$(find /tmp/last-success -mmin -15 2>/dev/null)\"" ]
+      interval: 60s
+      start_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    ports: !override [ "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090" ]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheusdata:/prometheus
+
+  loki:
+    image: grafana/loki:2.9.1
+    restart: unless-stopped
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml:ro
+
+  # Sends the logs of the containers of this project to Loki.
+  promtail:
+    image: grafana/promtail:3.5.0 # older versions cannot talk to Docker 29
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml -config.expand-env=true
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./promtail-config.yaml:/etc/promtail/config.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    ports: !override [ "127.0.0.1:${GRAFANA_PORT:-3000}:3000" ]
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/vaca.yaml:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+
+volumes:
+  grafanadata:
+  prometheusdata:

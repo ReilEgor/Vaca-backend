@@ -1,0 +1,9 @@
+# The demo stack has its own database account and a newer PostgreSQL:
+#   docker compose -f docker-compose.smoke.yml -f docker-compose.scrapers.yml \
+#     -f docker-compose.ops.yml -f docker-compose.ops.demo.yml up -d --no-deps backup prometheus loki promtail grafana
+services:
+  backup:
+    image: postgres:16-alpine
+    environment:
+      PGUSER: vaca
+      PGPASSWORD: vaca

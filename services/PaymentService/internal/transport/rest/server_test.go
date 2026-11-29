@@ -66,6 +66,36 @@ func (f fake) Refund(context.Context, int64) (*domain.Transaction, error) {
 	return &domain.Transaction{}, f.err
 }
 
+func (f fake) Provider(context.Context) (string, error) { return domain.ProviderSandbox, f.err }
+
+func (f fake) StartCheckout(context.Context, string, string, bool) (*domain.CheckoutForm, error) {
+	return &domain.CheckoutForm{}, f.err
+}
+
+func (f fake) ConfirmCheckout(context.Context, string, string) (*domain.Checkout, error) {
+	return &domain.Checkout{UserID: "u1"}, f.err
+}
+
+func (f fake) Callback(context.Context, string, string) error { return f.err }
+
+// The callback has no user token: the signature checked by the use case authenticates it.
+func TestCallback(t *testing.T) {
+	post := func(uc fake, body string) int {
+		gin.SetMode(gin.TestMode)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
+			"/api/v1/billing/liqpay/callback", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		NewServer(uc, mocks.NewVerifier(t)).Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusNoContent, post(fake{}, "data=d&signature=s"))
+	assert.Equal(t, http.StatusBadRequest, post(fake{}, "data=d"))
+	assert.Equal(t, http.StatusBadRequest, post(fake{err: domain.ErrInvalidInput}, "data=d&signature=bad"))
+	assert.Equal(t, http.StatusBadRequest, post(fake{}, "data="+strings.Repeat("a", maxCallback)+"&signature=s"))
+}
+
 func serve(t *testing.T, uc fake, role authkit.Role, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -88,6 +118,9 @@ var routes = []struct {
 	status             int
 }{
 	{http.MethodGet, "/subscription", "", authkit.RoleUser, 200},
+	{http.MethodGet, "/provider", "", authkit.RoleUser, 200},
+	{http.MethodPost, "/checkout", `{"plan":"pro"}`, authkit.RoleUser, 201},
+	{http.MethodPost, "/checkout/vaca-1/confirm", "", authkit.RoleUser, 200},
 	{http.MethodPost, "/subscription", `{"plan":"pro"}`, authkit.RoleUser, 200},
 	{http.MethodDelete, "/subscription", "", authkit.RoleUser, 200},
 	{http.MethodGet, "/payment-methods", "", authkit.RoleUser, 200},

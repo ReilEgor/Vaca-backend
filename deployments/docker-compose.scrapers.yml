@@ -15,6 +15,10 @@ x-scraper: &scraper
     state-service: { condition: service_started }
 
 services:
+  # The demo has no public address, so the bot asks Telegram for its messages. Not in CI.
+  notification-service:
+    environment:
+      TELEGRAM_POLLING: "true"
   dou-scraper:
     <<: *scraper
     build: { context: .., dockerfile: services/DouScraper/Dockerfile }

@@ -13,8 +13,11 @@ import (
 	"github.com/ReilEgor/Vaca/services/PaymentService/internal/domain"
 )
 
-// Sandbox is the only provider connected so far: no money moves.
-const Sandbox = "sandbox"
+// Providers: in the sandbox no money moves; LiqPay takes the payments on its own page.
+const (
+	Sandbox = domain.ProviderSandbox
+	LiqPay  = domain.ProviderLiqPay
+)
 
 const maxField = 200
 
@@ -72,8 +75,8 @@ func (m *Manager) Get(ctx context.Context) (Settings, error) {
 // Save stores the settings; an empty secret keeps the stored one.
 func (m *Manager) Save(ctx context.Context, in Settings) error {
 	switch {
-	case in.Provider != Sandbox:
-		return fmt.Errorf("%w: only the %q provider is connected", domain.ErrInvalidInput, Sandbox)
+	case in.Provider != Sandbox && in.Provider != LiqPay:
+		return fmt.Errorf("%w: the provider must be %q or %q", domain.ErrInvalidInput, Sandbox, LiqPay)
 	case utf8.RuneCountInString(in.MerchantID) > maxField || utf8.RuneCountInString(in.SecretKey) > maxField:
 		return fmt.Errorf("%w: a value is too long", domain.ErrInvalidInput)
 	}
@@ -91,10 +94,73 @@ func (m *Manager) Save(ctx context.Context, in Settings) error {
 			return fmt.Errorf("encrypt the secret: %w", err)
 		}
 	}
+	if stored.Provider == LiqPay && (stored.MerchantID == "" || len(stored.Secret) == 0) {
+		return fmt.Errorf("%w: LiqPay needs the public and the private key", domain.ErrInvalidInput)
+	}
 	if err := m.repo.SaveGatewaySettings(ctx, stored); err != nil {
 		return fmt.Errorf("save gateway settings: %w", err)
 	}
 	return nil
+}
+
+// Mode reports whether LiqPay is selected and whether payments are accepted.
+func (m *Manager) Mode(ctx context.Context) (bool, bool, error) {
+	s, err := m.Get(ctx)
+	if err != nil {
+		return false, false, err
+	}
+	return s.Provider == LiqPay, s.Enabled, nil
+}
+
+// Credentials returns the public and the private key of the merchant. They stay available after the
+// provider is changed, so that earlier payments can still be refunded.
+func (m *Manager) Credentials(ctx context.Context) (string, string, error) {
+	s, err := m.repo.GatewaySettings(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("read gateway settings: %w", err)
+	}
+	if s.MerchantID == "" || len(s.Secret) == 0 {
+		return "", "", errors.New("the keys of the payment gateway are not set")
+	}
+	private, err := m.secrets.Open(s.Secret)
+	if err != nil {
+		return "", "", fmt.Errorf("decrypt the secret: %w", err)
+	}
+	return s.MerchantID, private, nil
+}
+
+// Router sends each payment to the provider that owns the card or took the money.
+type Router struct {
+	Sandbox domain.Gateway
+	LiqPay  domain.Gateway
+}
+
+// Charge implements domain.Gateway.
+func (r Router) Charge(
+	ctx context.Context, token string, amountCents int64, currency, idempotencyKey string,
+) (string, error) {
+	target := r.Sandbox
+	if strings.HasPrefix(token, domain.LiqPayTokenPrefix) {
+		target = r.LiqPay
+	}
+	ref, err := target.Charge(ctx, token, amountCents, currency, idempotencyKey)
+	if err != nil {
+		return "", fmt.Errorf("charge: %w", err)
+	}
+	return ref, nil
+}
+
+// Refund implements domain.Gateway.
+func (r Router) Refund(ctx context.Context, ref string, amountCents int64, idempotencyKey string) (string, error) {
+	target := r.Sandbox
+	if strings.HasPrefix(ref, "lp_") {
+		target = r.LiqPay
+	}
+	back, err := target.Refund(ctx, ref, amountCents, idempotencyKey)
+	if err != nil {
+		return "", fmt.Errorf("refund: %w", err)
+	}
+	return back, nil
 }
 
 // Guard stops new charges while the payments are off. Refunds always go through: money owed to a

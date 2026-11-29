@@ -146,6 +146,15 @@ func isManager(c *gin.Context) bool {
 	return ginauth.Claims(c).Role.Rank() >= authkit.RoleManager.Rank()
 }
 
+// maxProfileText bounds the profile fields taken from a request.
+const maxProfileText = 500
+
+// candidate reads the profile the client sends with the my_* parameters.
+func candidate(c *gin.Context) Candidate {
+	text := func(key string) string { return truncate(c.Query(key), maxProfileText) }
+	return NewCandidate(text("my_stack"), text("my_level"), text("my_city"), intQuery(c, "my_salary", 0))
+}
+
 func (a *api) search(c *gin.Context) {
 	limit := intQuery(c, "limit", defaultPage)
 	if limit <= 0 {
@@ -155,6 +164,7 @@ func (a *api) search(c *gin.Context) {
 		Query: c.Query("query"), Location: c.Query("location"), Source: c.Query("source"),
 		Experience: c.Query("experience"), WorkFormat: c.Query("work_format"), Skill: c.Query("skill"),
 		Status: "active", Limit: min(limit, maxPageSize), Offset: max(intQuery(c, "offset", 0), 0),
+		Candidate: candidate(c), ByMatch: c.Query("sort") == "match",
 	}
 	// Only moderators may look at archived or hidden vacancies.
 	if status := c.Query("status"); status != "" && isManager(c) {
@@ -167,6 +177,12 @@ func (a *api) search(c *gin.Context) {
 func (a *api) get(c *gin.Context) {
 	if id, ok := idParam(c); ok {
 		item, err := a.repo.Get(c.Request.Context(), id, isManager(c))
+		if err == nil {
+			if me := candidate(c); !me.Empty() {
+				m := me.Score(*item)
+				item.Match = &m
+			}
+		}
 		respond(c, http.StatusOK, item, err)
 	}
 }

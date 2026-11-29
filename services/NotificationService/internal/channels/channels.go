@@ -132,6 +132,16 @@ func (m *Manager) Save(ctx context.Context, in Settings) error {
 	return nil
 }
 
+// BotToken returns the used token, or an empty string while the channel is off or has none.
+func (m *Manager) BotToken(ctx context.Context) (string, error) {
+	s, err := m.load(ctx)
+	if err != nil || !s.TelegramEnabled {
+		return "", err
+	}
+	token, _, err := m.token(s)
+	return token, err
+}
+
 // Send implements domain.Sender. A disabled channel keeps the message for later.
 func (m *Manager) Send(ctx context.Context, chatID int64, text string) error {
 	s, err := m.load(ctx)

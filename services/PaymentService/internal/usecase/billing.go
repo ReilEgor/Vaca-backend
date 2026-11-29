@@ -38,6 +38,7 @@ type Billing struct {
 	gateway   domain.Gateway
 	accounts  domain.Accounts
 	reminders domain.Reminders
+	checkouts domain.Checkouts
 	now       func() time.Time
 	logger    *slog.Logger
 }
@@ -126,6 +127,13 @@ func (b *Billing) Methods(ctx context.Context, userID string) ([]domain.PaymentM
 
 // AddMethod stores a tokenized card.
 func (b *Billing) AddMethod(ctx context.Context, m domain.PaymentMethod) (*domain.PaymentMethod, error) {
+	hosted, _, err := b.mode(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hosted || liqpayCard(m.Token) {
+		return nil, fmt.Errorf("%w: cards are added on the payment page", domain.ErrInvalidInput)
+	}
 	now := b.now()
 	expired := m.ExpYear < now.Year() || (m.ExpYear == now.Year() && m.ExpMonth < int(now.Month()))
 	switch {
@@ -241,13 +249,20 @@ func (b *Billing) subscribeLocked(
 	return &next, b.charge(ctx, userID, plan, method.Token, key, next)
 }
 
+func liqpayCard(token string) bool { return strings.HasPrefix(token, domain.LiqPayTokenPrefix) }
+
 func (b *Billing) defaultMethod(ctx context.Context, userID string) (*domain.PaymentMethod, error) {
 	methods, err := b.repo.ListMethods(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list methods: %w", err)
 	}
+	hosted, _, err := b.mode(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, m := range methods {
-		if m.IsDefault {
+		// A card of another provider cannot be charged, and a sandbox one must not pay for anything real.
+		if m.IsDefault && liqpayCard(m.Token) == hosted {
 			return &m, nil
 		}
 	}

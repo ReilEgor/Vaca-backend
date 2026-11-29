@@ -47,6 +47,8 @@ type PaymentMethod struct {
 	ExpMonth  int    `json:"exp_month"`
 	ExpYear   int    `json:"exp_year"`
 	IsDefault bool   `json:"is_default"`
+	// Hosted reports a card saved on the page of the provider.
+	Hosted bool `json:"hosted"`
 }
 
 // SubscriptionStatus is the billing state of a subscription.
@@ -157,6 +159,10 @@ type Repository interface {
 	GetTransaction(ctx context.Context, id int64) (*Transaction, error)
 	ListTransactions(ctx context.Context, userID string, limit, offset int) ([]Transaction, int64, error)
 	Stats(ctx context.Context) (Stats, error)
+
+	SaveCheckout(ctx context.Context, c Checkout) error
+	GetCheckout(ctx context.Context, orderID string) (*Checkout, error)
+	PendingCheckouts(ctx context.Context, since time.Time, limit int) ([]Checkout, error)
 }
 
 // Gateway is the payment provider.
@@ -191,6 +197,11 @@ type Billing interface {
 	Subscription(ctx context.Context, userID string) (*Subscription, error)
 	Subscribe(ctx context.Context, userID, planCode string, trial bool) (*Subscription, error)
 	CancelAutoRenew(ctx context.Context, userID string) (*Subscription, error)
+
+	Provider(ctx context.Context) (string, error)
+	StartCheckout(ctx context.Context, userID, planCode string, trial bool) (*CheckoutForm, error)
+	ConfirmCheckout(ctx context.Context, userID, orderID string) (*Checkout, error)
+	Callback(ctx context.Context, data, signature string) error
 
 	Transactions(ctx context.Context, userID string, limit, offset int) ([]Transaction, int64, error)
 	// Receipt returns the transaction if it belongs to the user.

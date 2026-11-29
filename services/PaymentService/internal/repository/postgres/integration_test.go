@@ -35,6 +35,39 @@ func newTestRepo(t *testing.T) *Repository {
 	return repo
 }
 
+func TestCheckoutStorage(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepo(t)
+	created := time.Now().UTC().Truncate(time.Second)
+	order := domain.Checkout{
+		OrderID: "vaca-1", UserID: "u", PlanCode: "pro", AmountCents: 999, Currency: "USD",
+		Status: domain.CheckoutPending, CreatedAt: created,
+	}
+	require.NoError(t, repo.SaveCheckout(ctx, order))
+
+	pending, err := repo.PendingCheckouts(ctx, created.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+
+	order.Status = domain.CheckoutPaid
+	require.NoError(t, repo.SaveCheckout(ctx, order))
+	got, err := repo.GetCheckout(ctx, "vaca-1")
+	require.NoError(t, err)
+	assert.Equal(t, domain.CheckoutPaid, got.Status)
+	pending, err = repo.PendingCheckouts(ctx, created.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+	_, err = repo.GetCheckout(ctx, "missing")
+	require.ErrorIs(t, err, domain.ErrNotFound)
+
+	card, err := repo.AddMethod(
+		ctx,
+		domain.PaymentMethod{UserID: "u", Token: "tok_lp_ip|c", Brand: "visa", Last4: "**42"},
+	)
+	require.NoError(t, err)
+	assert.True(t, card.Hosted)
+}
+
 func TestBillingStorage(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
