@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/ReilEgor/Vaca/dbkit"
@@ -124,6 +125,7 @@ const methodColumns = `id, user_id, token, brand, last4, exp_month, exp_year, is
 func scanMethod(row pgx.Row) (domain.PaymentMethod, error) {
 	var m domain.PaymentMethod
 	err := row.Scan(&m.ID, &m.UserID, &m.Token, &m.Brand, &m.Last4, &m.ExpMonth, &m.ExpYear, &m.IsDefault)
+	m.Hosted = strings.HasPrefix(m.Token, domain.LiqPayTokenPrefix)
 	return m, err //nolint:wrapcheck // callers add the context.
 }
 

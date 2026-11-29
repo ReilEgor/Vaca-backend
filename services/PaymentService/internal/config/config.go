@@ -18,6 +18,13 @@ type Config struct {
 	KeycloakJWKSURL string `env:"KEYCLOAK_JWKS_URL" envDefault:"http://keycloak:8080/realms/vaca_realm/protocol/openid-connect/certs"`
 	KeycloakIssuer  string `env:"KEYCLOAK_ISSUER"`
 
+	// SiteURL is where the customer returns from the payment page.
+	SiteURL string `env:"SITE_URL" envDefault:"http://localhost:5173"`
+	// PublicAPIURL is the address LiqPay can reach to send callbacks. Without it the state of a payment
+	// is asked for instead.
+	PublicAPIURL string `env:"PUBLIC_API_URL"`
+	LiqPayURL    string `env:"LIQPAY_URL"     envDefault:"https://www.liqpay.ua"`
+
 	// JobInterval is how often renewals, reminders and plan syncs run.
 	JobInterval time.Duration `env:"BILLING_JOB_INTERVAL" envDefault:"1m"`
 }

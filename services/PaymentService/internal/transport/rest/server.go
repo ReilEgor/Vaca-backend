@@ -43,6 +43,7 @@ func NewServer(uc domain.Billing, verifier authkit.Verifier, opts ...Option) *Se
 
 	api := s.engine.Group("/api/v1/billing")
 	api.GET("/plans", s.plans) // public: guests compare plans
+	api.POST("/liqpay/callback", s.callback)
 
 	me := api.Group("", ginauth.Authenticate(verifier))
 	me.GET("/subscription", s.subscription)
@@ -52,6 +53,9 @@ func NewServer(uc domain.Billing, verifier authkit.Verifier, opts ...Option) *Se
 	me.POST("/payment-methods", s.addMethod)
 	me.PUT("/payment-methods/:id/default", s.setDefaultMethod)
 	me.DELETE("/payment-methods/:id", s.deleteMethod)
+	me.GET("/provider", s.provider)
+	me.POST("/checkout", s.startCheckout)
+	me.POST("/checkout/:order/confirm", s.confirmCheckout)
 	me.GET("/transactions", s.transactions)
 	me.GET("/transactions/:id/receipt", s.receipt)
 

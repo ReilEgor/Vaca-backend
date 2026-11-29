@@ -23,6 +23,8 @@ type memory struct {
 	methods []domain.PaymentMethod
 	subs    map[string]domain.Subscription
 	txs     []domain.Transaction
+
+	checkouts map[string]domain.Checkout
 }
 
 func newMemory() *memory {
@@ -53,6 +55,7 @@ func (m *memory) ListMethods(context.Context, string) ([]domain.PaymentMethod, e
 }
 
 func (m *memory) AddMethod(_ context.Context, pm domain.PaymentMethod) (*domain.PaymentMethod, error) {
+	m.methods = append(m.methods, pm)
 	return &pm, nil
 }
 

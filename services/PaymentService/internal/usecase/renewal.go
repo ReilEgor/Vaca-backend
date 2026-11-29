@@ -32,7 +32,7 @@ func (b *Billing) Run(ctx context.Context, interval time.Duration) {
 // Tick sends the reminders, renews or expires the ended subscriptions and retries plan syncs.
 // A failure of one user does not stop the others.
 func (b *Billing) Tick(ctx context.Context) error {
-	return errors.Join(b.remind(ctx), b.renewDue(ctx), b.syncPending(ctx))
+	return errors.Join(b.checkPending(ctx), b.remind(ctx), b.renewDue(ctx), b.syncPending(ctx))
 }
 
 // remind warns about the next charge three days ahead (ТЗ 4.1.6.4).
