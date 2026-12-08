@@ -60,6 +60,10 @@ func mapModelToProto(m *outPkg.Vacancy) *search.Vacancy {
 }
 
 func (h *SearchHandler) SetVacancies(ctx context.Context, req *search.SetVacanciesRequest) (*search.SetVacanciesResponse, error) {
+	// A run that found nothing has nothing to index.
+	if len(req.GetResult().GetVacancies()) == 0 {
+		return &search.SetVacanciesResponse{}, nil
+	}
 	id, err := uuid.Parse(req.Result.TaskId)
 	if err != nil {
 		return nil, err
