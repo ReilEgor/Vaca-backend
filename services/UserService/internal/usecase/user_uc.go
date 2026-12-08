@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
+
+// workFormats are the values of the profile work format; empty means any.
+var workFormats = []string{"", "remote", "hybrid", "office"}
 
 const (
 	maxDisplayName = 100
@@ -130,6 +134,9 @@ func validateProfileUpdate(upd *domain.ProfileUpdate) error {
 	}
 	if upd.ExpectedSalary != nil && *upd.ExpectedSalary < 0 {
 		return fmt.Errorf("%w: expected salary cannot be negative", domain.ErrInvalidInput)
+	}
+	if upd.WorkFormat != nil && !slices.Contains(workFormats, *upd.WorkFormat) {
+		return fmt.Errorf("%w: work format must be remote, hybrid, office or empty", domain.ErrInvalidInput)
 	}
 	return nil
 }

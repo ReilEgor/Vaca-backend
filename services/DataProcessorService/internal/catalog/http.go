@@ -152,7 +152,8 @@ const maxProfileText = 500
 // candidate reads the profile the client sends with the my_* parameters.
 func candidate(c *gin.Context) Candidate {
 	text := func(key string) string { return truncate(c.Query(key), maxProfileText) }
-	return NewCandidate(text("my_stack"), text("my_level"), text("my_city"), intQuery(c, "my_salary", 0))
+	return NewCandidate(text("my_stack"), text("my_level"), text("my_city"), intQuery(c, "my_salary", 0)).
+		Prefer(text("my_format"))
 }
 
 func (a *api) search(c *gin.Context) {

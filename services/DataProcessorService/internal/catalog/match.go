@@ -25,6 +25,8 @@ type Candidate struct {
 	Skills []string
 	Level  string
 	City   string
+	// Format is the work format the candidate wants: remote, hybrid, office or any (empty).
+	Format string
 	// Salary is the expected monthly salary in US dollars.
 	Salary int
 }
@@ -62,9 +64,20 @@ func canonicalSkill(name string) string {
 	return name
 }
 
+// Prefer sets the wanted work format; an unknown value means any.
+func (c Candidate) Prefer(format string) Candidate {
+	switch format = strings.ToLower(strings.TrimSpace(format)); format {
+	case FormatRemote, FormatHybrid, FormatOffice:
+		c.Format = format
+	default:
+		c.Format = ""
+	}
+	return c
+}
+
 // Empty reports whether there is nothing to compare with.
 func (c Candidate) Empty() bool {
-	return len(c.Skills) == 0 && c.Level == "" && c.City == "" && c.Salary == 0
+	return len(c.Skills) == 0 && c.Level == "" && c.City == "" && c.Format == "" && c.Salary == 0
 }
 
 // Match says how well a vacancy suits the candidate (FR-15).
@@ -106,8 +119,8 @@ func (c Candidate) Score(v Item) Match {
 	if c.Salary > 0 {
 		add(weightSalary, c.salaryShare(v))
 	}
-	if c.City != "" {
-		add(weightLocation, c.locationShare(v))
+	if c.City != "" || c.Format != "" {
+		add(weightLocation, c.placeShare(v))
 	}
 	if total > 0 {
 		percent := int(math.Round(got / total * 100))
@@ -139,6 +152,32 @@ func (c Candidate) salaryShare(v Item) float64 {
 		return unknownShare
 	}
 	return min(float64(offered)/float64(c.Salary), 1)
+}
+
+// placeShare compares where and how the job is done. The work format is part of the place: a remote job
+// suits any city, and someone who wants to work remotely is not helped by an office in their city.
+func (c Candidate) placeShare(v Item) float64 {
+	switch {
+	case c.Format == "":
+		return c.locationShare(v)
+	case c.Format == FormatRemote || c.City == "":
+		return c.formatShare(v)
+	default:
+		return c.locationShare(v) * c.formatShare(v)
+	}
+}
+
+// formatShare is full for the wanted format, none for an office job when remote work is wanted and half
+// otherwise: a hybrid or remote job is a compromise for the others.
+func (c Candidate) formatShare(v Item) float64 {
+	switch {
+	case v.WorkFormat == c.Format:
+		return 1
+	case c.Format == FormatRemote && v.WorkFormat == FormatOffice:
+		return 0
+	default:
+		return unknownShare
+	}
 }
 
 func (c Candidate) locationShare(v Item) float64 {

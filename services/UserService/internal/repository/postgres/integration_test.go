@@ -93,11 +93,13 @@ func TestRepositories(t *testing.T) {
 
 	t.Run("partial profile update keeps untouched fields", func(t *testing.T) {
 		stack := []string{"Go", "Docker"}
-		salary := 3000
-		p, err := profiles.Update(ctx, "bob", domain.ProfileUpdate{TechStack: &stack, ExpectedSalary: &salary})
+		salary, format := 3000, "remote"
+		p, err := profiles.Update(ctx, "bob",
+			domain.ProfileUpdate{TechStack: &stack, ExpectedSalary: &salary, WorkFormat: &format})
 		require.NoError(t, err)
 		assert.Equal(t, stack, p.TechStack)
 		assert.Equal(t, 3000, p.ExpectedSalary)
+		assert.Equal(t, "remote", p.WorkFormat)
 
 		loc := "Kyiv"
 		p, err = profiles.Update(ctx, "bob", domain.ProfileUpdate{Location: &loc})

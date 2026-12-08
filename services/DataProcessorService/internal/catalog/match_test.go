@@ -68,3 +68,27 @@ func TestAnnotate(t *testing.T) {
 	NewCandidate("Go", "", "", 0).annotate(items)
 	assert.Equal(t, 100, items[0].Match.rank())
 }
+
+func TestWorkFormat(t *testing.T) {
+	remote := Item{WorkFormat: FormatRemote, Location: "Remote"}
+	kyivOffice := Item{WorkFormat: FormatOffice, Location: "Київ"}
+	kyivHybrid := Item{WorkFormat: FormatHybrid, Location: "Київ"}
+	lvivOffice := Item{WorkFormat: FormatOffice, Location: "Львів"}
+
+	wantsRemote := NewCandidate("", "", "Київ", 0).Prefer("Remote")
+	assert.Equal(t, 100, wantsRemote.Score(remote).rank())
+	assert.Equal(t, 50, wantsRemote.Score(kyivHybrid).rank())
+	assert.Equal(t, 0, wantsRemote.Score(kyivOffice).rank(), "an office in the own city is not remote work")
+
+	wantsOffice := NewCandidate("", "", "Київ", 0).Prefer("office")
+	assert.Equal(t, 100, wantsOffice.Score(kyivOffice).rank())
+	assert.Equal(t, 50, wantsOffice.Score(kyivHybrid).rank())
+	assert.Equal(t, 50, wantsOffice.Score(remote).rank())
+	assert.Equal(t, 0, wantsOffice.Score(lvivOffice).rank())
+
+	anyCity := Candidate{}.Prefer("hybrid")
+	assert.False(t, anyCity.Empty())
+	assert.Equal(t, 100, anyCity.Score(kyivHybrid).rank(), "without a city only the format counts")
+	assert.Equal(t, 50, anyCity.Score(lvivOffice).rank())
+	assert.Empty(t, Candidate{}.Prefer("sometimes").Format, "an unknown format means any")
+}
