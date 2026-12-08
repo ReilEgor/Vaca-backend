@@ -17,7 +17,7 @@ type ProfileRepository struct {
 }
 
 const profileColumns = `id, email, display_name, role, status, plan, plan_expires_at, tech_stack, experience,
-	location, expected_salary, telegram_chat_id IS NOT NULL, created_at, last_seen_at`
+	location, expected_salary, work_format, telegram_chat_id IS NOT NULL, created_at, last_seen_at`
 
 // The display name falls back to the Keycloak username on the first insert only, so a later edit is kept.
 const upsertProfileQuery = `
@@ -35,7 +35,7 @@ func scanProfile(row scanner, extra ...any) (*domain.Profile, error) {
 	var p domain.Profile
 	dest := []any{
 		&p.ID, &p.Email, &p.DisplayName, &p.Role, &p.Status, &p.Plan, &p.PlanExpiresAt, &p.TechStack,
-		&p.Experience, &p.Location, &p.ExpectedSalary, &p.TelegramLinked, &p.CreatedAt, &p.LastSeenAt,
+		&p.Experience, &p.Location, &p.ExpectedSalary, &p.WorkFormat, &p.TelegramLinked, &p.CreatedAt, &p.LastSeenAt,
 	}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err //nolint:wrapcheck // callers add the context and map pgx.ErrNoRows.
@@ -72,7 +72,8 @@ UPDATE user_profiles SET
     tech_stack      = COALESCE($3, tech_stack),
     experience      = COALESCE($4, experience),
     location        = COALESCE($5, location),
-    expected_salary = COALESCE($6, expected_salary)
+    expected_salary = COALESCE($6, expected_salary),
+    work_format     = COALESCE($7, work_format)
 WHERE id = $1
 RETURNING ` + profileColumns
 
@@ -88,7 +89,7 @@ func (r *ProfileRepository) Update(
 		}
 	}
 	p, err := scanProfile(r.db.QueryRow(ctx, updateProfileQuery,
-		id, upd.DisplayName, stack, upd.Experience, upd.Location, upd.ExpectedSalary))
+		id, upd.DisplayName, stack, upd.Experience, upd.Location, upd.ExpectedSalary, upd.WorkFormat))
 	if err != nil {
 		return nil, fmt.Errorf("update profile: %w", mapErr(err, domain.ErrUserNotFound))
 	}

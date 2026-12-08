@@ -139,6 +139,7 @@ func TestUpdateProfile_Validation(t *testing.T) {
 		{"display name too long", domain.ProfileUpdate{DisplayName: &longName}},
 		{"negative salary", domain.ProfileUpdate{ExpectedSalary: &negative}},
 		{"too many technologies", domain.ProfileUpdate{TechStack: &tooMany}},
+		{"unknown work format", domain.ProfileUpdate{WorkFormat: &longName}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

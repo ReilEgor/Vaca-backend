@@ -214,19 +214,7 @@ var skillPhrases = map[string]*regexp.Regexp{
 // CanonicalSkill returns the name under which the vacancies store a technology: "golang" and "go" become
 // "Go". An unknown name is returned as it is.
 func CanonicalSkill(name string) string {
-	key := strings.ToLower(strings.TrimSpace(name))
-	if key == "" {
-		return ""
-	}
-	for canonical, aliases := range skillDictionary {
-		if strings.ToLower(canonical) == key || slices.Contains(aliases, key) {
-			return canonical
-		}
-	}
-	if key == ".net" || key == "dotnet" {
-		return ".NET"
-	}
-	return strings.TrimSpace(name)
+	return canonicalSkill(name)
 }
 
 // vacancySkills reads the technologies from the texts of a vacancy.

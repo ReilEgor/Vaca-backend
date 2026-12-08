@@ -84,6 +84,7 @@ type Profile struct {
 	Experience     string     `json:"experience"`
 	Location       string     `json:"location"`
 	ExpectedSalary int        `json:"expected_salary"`
+	WorkFormat     string     `json:"work_format"`
 	TelegramLinked bool       `json:"telegram_linked"`
 	CreatedAt      time.Time  `json:"created_at"`
 	LastSeenAt     time.Time  `json:"last_seen_at"`
@@ -96,6 +97,7 @@ type ProfileUpdate struct {
 	Experience     *string
 	Location       *string
 	ExpectedSalary *int
+	WorkFormat     *string
 }
 
 // NotificationSettings are the delivery preferences of a user.

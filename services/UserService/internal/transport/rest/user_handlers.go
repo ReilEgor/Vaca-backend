@@ -67,6 +67,7 @@ type updateProfileRequest struct {
 	Experience     *string   `json:"experience"`
 	Location       *string   `json:"location"`
 	ExpectedSalary *int      `json:"expected_salary"`
+	WorkFormat     *string   `json:"work_format"`
 }
 
 func (s *Server) getMe(c *gin.Context) {
@@ -90,6 +91,7 @@ func (s *Server) updateMe(c *gin.Context) {
 		Experience:     req.Experience,
 		Location:       req.Location,
 		ExpectedSalary: req.ExpectedSalary,
+		WorkFormat:     req.WorkFormat,
 	})
 	if err != nil {
 		s.respondError(c, err)
