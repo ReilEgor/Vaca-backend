@@ -52,9 +52,11 @@ func (i *DataProcessorInteractor) Process(ctx context.Context, vacancies outPkg.
 	if current >= total {
 		g, gCtx := errgroup.WithContext(ctx)
 		i.logger.Debug("all vacancies processed", slog.String("task_id", taskID.String()))
-		g.Go(func() error {
-			return i.searchRepository.SetVacancies(gCtx, vacancies)
-		})
+		if len(vacancies.Vacancies) > 0 {
+			g.Go(func() error {
+				return i.searchRepository.SetVacancies(gCtx, vacancies)
+			})
+		}
 		g.Go(func() error {
 			return i.stateRepository.SetStatus(gCtx, taskID.String(), "completed")
 		})
