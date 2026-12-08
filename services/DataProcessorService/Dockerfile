@@ -7,6 +7,7 @@ WORKDIR /app/services/DataProcessorService
 COPY authkit/ /app/authkit/
 COPY dbkit/ /app/dbkit/
 COPY pkg/ /app/pkg/
+COPY services/SearchService/ /app/services/SearchService/
 COPY services/DataProcessorService/go.mod services/DataProcessorService/go.sum ./
 RUN go mod download
 

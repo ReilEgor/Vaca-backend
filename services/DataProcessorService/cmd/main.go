@@ -7,9 +7,13 @@ import (
 	"os/signal"
 	"syscall"
 
-	_ "github.com/ReilEgor/Vaca/pkg"
-	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
 	"github.com/caarlos0/env/v11"
+
+	_ "github.com/ReilEgor/Vaca/pkg"
+
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/catalog"
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/transport/searchClient"
 )
 
 func main() {
@@ -54,7 +58,12 @@ func main() {
 		logger.Info("updated the technologies of the vacancies", slog.Int("count", changed))
 	}
 
-	if err := startCatalog(ctx, app.Catalog, config.RabbitURL(cfg.RabbitURL)); err != nil {
+	// The search page asks Elasticsearch through SearchService; without it the catalog searches by itself.
+	var search catalog.Searcher
+	if client := searchClient.NewSearchClient(config.SearchClientAddr(cfg.SearchServiceAddress)); client != nil {
+		search = client
+	}
+	if err := startCatalog(ctx, app.Catalog, config.RabbitURL(cfg.RabbitURL), search); err != nil {
 		logger.Error("failed to start the catalog api", slog.Any("error", err))
 		cleanup()
 		os.Exit(1)

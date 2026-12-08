@@ -123,6 +123,9 @@ replace github.com/ReilEgor/Vaca/dbkit => ../../dbkit
 
 replace github.com/ReilEgor/Vaca/pkg => ../../pkg
 
+// The catalog searches through the current contract of SearchService.
+replace github.com/ReilEgor/Vaca/services/SearchService => ../SearchService
+
 require (
 	github.com/ReilEgor/Vaca/services/SearchService v0.0.0-20260221184149-934a47c55987
 	github.com/google/wire v0.7.0

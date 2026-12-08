@@ -23,10 +23,17 @@ const (
 	archiveInterval   = time.Hour
 	// refreshCheck is how often the schedule of the statistics is looked at; the rules set the interval.
 	refreshCheck = time.Minute
+	// searchSync is how often the changed vacancies are copied to the search index.
+	searchSync = time.Minute
 )
 
 // startCatalog serves the catalog and analytics API (and /metrics) and archives stale vacancies.
-func startCatalog(ctx context.Context, store *catalog.Store, rabbitURL config.RabbitURL) error {
+func startCatalog(
+	ctx context.Context,
+	store *catalog.Store,
+	rabbitURL config.RabbitURL,
+	search catalog.Searcher,
+) error {
 	var cfg config.Catalog
 	if err := env.Parse(&cfg); err != nil {
 		return fmt.Errorf("load catalog config: %w", err)
@@ -44,7 +51,7 @@ func startCatalog(ctx context.Context, store *catalog.Store, rabbitURL config.Ra
 		return err
 	}
 	server := &http.Server{
-		Addr:              apiAddr,
+		Addr: apiAddr,
 		Handler: catalog.NewHandler(store, catalog.NewQueueDispatcher(conn), rates, verifier,
 			ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken)),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -59,6 +66,10 @@ func startCatalog(ctx context.Context, store *catalog.Store, rabbitURL config.Ra
 			slog.Warn("closing the catalog api failed", slog.Any("error", err))
 		}
 	})
+	if search != nil {
+		store.UseSearcher(search)
+		go store.SyncSearch(ctx, searchSync)
+	}
 	go archiveStale(ctx, store, cfg.ArchiveAfter)
 	go refreshStatistics(ctx, store)
 	return nil
