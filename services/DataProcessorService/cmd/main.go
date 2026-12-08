@@ -47,6 +47,13 @@ func main() {
 
 	defer cleanup()
 
+	// Not fatal: the vacancies keep the technologies they had.
+	if changed, err := app.Catalog.Retag(ctx); err != nil {
+		logger.Warn("failed to update the technologies of the vacancies", slog.Any("error", err))
+	} else if changed > 0 {
+		logger.Info("updated the technologies of the vacancies", slog.Int("count", changed))
+	}
+
 	if err := startCatalog(ctx, app.Catalog, config.RabbitURL(cfg.RabbitURL)); err != nil {
 		logger.Error("failed to start the catalog api", slog.Any("error", err))
 		cleanup()

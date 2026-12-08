@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -134,14 +133,12 @@ func (b *Billing) AddMethod(ctx context.Context, m domain.PaymentMethod) (*domai
 	if hosted || liqpayCard(m.Token) {
 		return nil, fmt.Errorf("%w: cards are added on the payment page", domain.ErrInvalidInput)
 	}
-	now := b.now()
-	expired := m.ExpYear < now.Year() || (m.ExpYear == now.Year() && m.ExpMonth < int(now.Month()))
 	switch {
 	case !strings.HasPrefix(m.Token, "tok_"):
 		return nil, fmt.Errorf("%w: a gateway token (tok_...) is required", domain.ErrInvalidInput)
 	case !last4Pattern.MatchString(m.Last4) || strings.TrimSpace(m.Brand) == "":
 		return nil, fmt.Errorf("%w: brand and the last 4 digits are required", domain.ErrInvalidInput)
-	case m.ExpMonth < 1 || m.ExpMonth > 12 || expired:
+	case !b.validExpiry(m.ExpMonth, m.ExpYear):
 		return nil, fmt.Errorf("%w: the card is expired or the date is wrong", domain.ErrInvalidInput)
 	}
 	stored, err := b.repo.AddMethod(ctx, m)
@@ -388,61 +385,6 @@ func (b *Billing) GrantPremium(ctx context.Context, userID string, days int) (*d
 	}
 	b.sync(ctx, *result)
 	return result, nil
-}
-
-// Refund returns the money of a charge and ends the access it paid for (manager).
-func (b *Billing) Refund(ctx context.Context, txID int64) (*domain.Transaction, error) {
-	original, err := b.repo.GetTransaction(ctx, txID)
-	if err != nil {
-		return nil, fmt.Errorf("get transaction: %w", err)
-	}
-	if original.Kind != domain.KindCharge || original.Status != domain.TxSucceeded {
-		return nil, fmt.Errorf("%w: only a successful charge can be refunded", domain.ErrConflict)
-	}
-	var (
-		refund *domain.Transaction
-		ended  *domain.Subscription
-	)
-	err = b.repo.WithUserLock(ctx, original.UserID, func(ctx context.Context) error {
-		key := "refund:" + strconv.FormatInt(original.ID, 10)
-		tx, created, beginErr := b.repo.BeginTransaction(ctx, domain.Transaction{
-			UserID: original.UserID, PlanCode: original.PlanCode, AmountCents: original.AmountCents,
-			Currency: original.Currency, Kind: domain.KindRefund, Status: domain.TxPending,
-			IdempotencyKey: key, RefundOf: &original.ID,
-		})
-		if beginErr != nil {
-			return fmt.Errorf("begin refund: %w", beginErr)
-		}
-		if !created && tx.Status == domain.TxSucceeded {
-			return fmt.Errorf("%w: already refunded", domain.ErrConflict)
-		}
-		ref, gwErr := b.gateway.Refund(ctx, original.GatewayRef, original.AmountCents, key)
-		if gwErr != nil {
-			return fmt.Errorf("%w: %w", domain.ErrGatewayUnhandled, gwErr)
-		}
-		tx.Status, tx.GatewayRef, tx.Error = domain.TxSucceeded, ref, ""
-
-		s, subErr := b.Subscription(ctx, original.UserID)
-		if subErr != nil {
-			return subErr
-		}
-		if s.Live() && s.PlanCode == original.PlanCode {
-			expire(s, b.now())
-			ended = s
-		}
-		if finishErr := b.repo.FinishTransaction(ctx, *tx, ended); finishErr != nil {
-			return fmt.Errorf("record refund: %w", finishErr)
-		}
-		refund = tx
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("refund: %w", err)
-	}
-	if ended != nil {
-		b.sync(ctx, *ended)
-	}
-	return refund, nil
 }
 
 // Stats returns the financial summary (admin).

@@ -113,14 +113,107 @@ func words(text string) map[string]bool {
 
 // skillDictionary maps a canonical skill to the tokens that name it.
 var skillDictionary = map[string][]string{
-	"Go": {"golang"}, "Java": {"java"}, "Kotlin": {"kotlin"}, "Python": {"python"},
-	"JavaScript": {"javascript", "js"}, "TypeScript": {"typescript"}, "React": {"react", "react.js"},
-	"Angular": {"angular"}, "Vue": {"vue", "vue.js"}, "Node.js": {"node.js", "nodejs"},
-	"C++": {"c++"}, "C#": {"c#"}, "PHP": {"php"}, "Ruby": {"ruby"}, "Rust": {"rust"},
-	"Swift": {"swift"}, "SQL": {"sql"}, "PostgreSQL": {"postgresql", "postgres"}, "MySQL": {"mysql"},
-	"MongoDB": {"mongodb"}, "Redis": {"redis"}, "Kafka": {"kafka"}, "RabbitMQ": {"rabbitmq"},
-	"Docker": {"docker"}, "Kubernetes": {"kubernetes", "k8s"}, "AWS": {"aws"}, "Azure": {"azure"},
-	"GCP": {"gcp"}, "Linux": {"linux"}, "gRPC": {"grpc"}, "GraphQL": {"graphql"}, "Terraform": {"terraform"},
+	"Go":         {"golang"},
+	"Java":       {"java"},
+	"Kotlin":     {"kotlin"},
+	"Python":     {"python"},
+	"JavaScript": {"javascript", "js"},
+	"TypeScript": {"typescript"},
+	"React":      {"react", "react.js"},
+	"Angular":    {"angular"},
+	"Vue":        {"vue", "vue.js"},
+	"Node.js":    {"node.js", "nodejs"},
+	"C++":        {"c++"},
+	"C#":         {"c#"},
+	"PHP":        {"php"},
+	"Ruby":       {"ruby"},
+	"Rust":       {"rust"},
+	"Swift":      {"swift"},
+	"SQL":        {"sql"},
+	"PostgreSQL": {"postgresql", "postgres"},
+	"MySQL":      {"mysql"},
+	"MongoDB":    {"mongodb"},
+	"Redis":      {"redis"},
+	"Kafka":      {"kafka"},
+	"RabbitMQ":   {"rabbitmq"},
+	"Docker":     {"docker"},
+	"Kubernetes": {"kubernetes", "k8s"},
+	"AWS":        {"aws"},
+	"Azure":      {"azure"},
+	"GCP":        {"gcp"},
+	"Linux":      {"linux"},
+	"gRPC":       {"grpc"},
+	"GraphQL":    {"graphql"},
+	"Terraform":  {"terraform"},
+	"HTML": {
+		"html",
+		"html5",
+	},
+	"CSS":            {"css", "css3"},
+	"Sass":           {"sass", "scss"},
+	"Tailwind":       {"tailwind", "tailwindcss"},
+	"jQuery":         {"jquery"},
+	"Next.js":        {"next.js", "nextjs"},
+	"Nuxt":           {"nuxt", "nuxt.js"},
+	"Svelte":         {"svelte"},
+	"NestJS":         {"nestjs", "nest.js"},
+	"Django":         {"django"},
+	"Flask":          {"flask"},
+	"FastAPI":        {"fastapi"},
+	"Laravel":        {"laravel"},
+	"Symfony":        {"symfony"},
+	"WordPress":      {"wordpress"},
+	"Scala":          {"scala"},
+	"Android":        {"android"},
+	"iOS":            {"ios"},
+	"Flutter":        {"flutter"},
+	"Dart":           {"dart"},
+	"Git":            {"git", "github", "gitlab"},
+	"Jenkins":        {"jenkins"},
+	"Ansible":        {"ansible"},
+	"Nginx":          {"nginx"},
+	"Prometheus":     {"prometheus"},
+	"Grafana":        {"grafana"},
+	"Bash":           {"bash"},
+	"PowerShell":     {"powershell"},
+	"Elasticsearch":  {"elasticsearch"},
+	"ClickHouse":     {"clickhouse"},
+	"Oracle":         {"oracle"},
+	"MSSQL":          {"mssql"},
+	"DynamoDB":       {"dynamodb"},
+	"Firebase":       {"firebase"},
+	"Hadoop":         {"hadoop"},
+	"Airflow":        {"airflow"},
+	"Pandas":         {"pandas"},
+	"PyTorch":        {"pytorch"},
+	"TensorFlow":     {"tensorflow"},
+	"Selenium":       {"selenium"},
+	"Cypress":        {"cypress"},
+	"Playwright":     {"playwright"},
+	"Postman":        {"postman"},
+	"Jira":           {"jira"},
+	"Figma":          {"figma"},
+	"Photoshop":      {"photoshop"},
+	"Salesforce":     {"salesforce"},
+	"SAP":            {"sap"},
+	"1C":             {"1c", "1с"}, // the second spelling has a Cyrillic letter
+	"Spring":         {"springboot"},
+	"CI/CD":          {},
+	"REST API":       {},
+	"Windows Server": {},
+}
+
+// skillPhrases finds the names that are written in several words, or whose single word means too much.
+var skillPhrases = map[string]*regexp.Regexp{
+	"Spring":         regexp.MustCompile(`(?i)\bspring[\s-]+(boot|framework|mvc|cloud|data|security)\b`),
+	"CI/CD":          regexp.MustCompile(`(?i)\bci\s*/\s*cd\b`),
+	"REST API":       regexp.MustCompile(`(?i)\brest(ful)?[\s-]+apis?\b`),
+	"Windows Server": regexp.MustCompile(`(?i)\bwindows[\s-]+server\b`),
+}
+
+// vacancySkills reads the technologies from the texts of a vacancy.
+func vacancySkills(title, requirements, description string) []string {
+	return Skills(title + "\n" + requirements + "\n" + description)
 }
 
 // Skills returns the known technologies mentioned in the text, sorted.
@@ -128,7 +221,9 @@ func Skills(text string) []string {
 	tokens := words(text)
 	out := []string{}
 	for name, aliases := range skillDictionary {
-		if slices.ContainsFunc(aliases, func(a string) bool { return tokens[a] }) {
+		phrase := skillPhrases[name]
+		if slices.ContainsFunc(aliases, func(a string) bool { return tokens[a] }) ||
+			(phrase != nil && phrase.MatchString(text)) {
 			out = append(out, name)
 		}
 	}
@@ -281,7 +376,7 @@ func Normalize(v outPkg.Vacancy, rates Rates) (n Vacancy, ok bool) {
 	n.Salary = ParseSalary(n.SalaryText, rates)
 	n.Experience = Level(n.Title)
 	n.WorkFormat = WorkFormat(n.Location, n.Title)
-	n.Skills = Skills(n.Title + "\n" + n.Requirements + "\n" + n.Description)
+	n.Skills = vacancySkills(n.Title, n.Requirements, n.Description)
 	n.DedupHash = Hash(n.Title, n.Company, n.Location)
 	return n, true
 }

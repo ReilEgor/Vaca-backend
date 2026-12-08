@@ -37,6 +37,9 @@ func TestClassifiers(t *testing.T) {
 	assert.Equal(t, []string{"C#", "C++", "Go", "Node.js"}, Skills("golang, C++ / C# and Node.js."))
 	assert.Equal(t, []string{".NET"}, Skills("ASP.NET developer"))
 	assert.Empty(t, Skills("our net profit is good"))
+	assert.Equal(t, []string{"CI/CD", "CSS", "HTML", "REST API", "Spring"},
+		Skills("HTML/CSS, Spring Boot, CI / CD and RESTful APIs"))
+	assert.Empty(t, Skills("join us this spring and take a rest, we express our values"))
 	for _, text := range []string{"Backend on Go", "Python/Go developer", "(Go)", "Go, gRPC", "GOLANG"} {
 		assert.Contains(t, Skills(text), "Go", text)
 	}

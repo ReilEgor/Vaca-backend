@@ -151,13 +151,36 @@ func TestBillingStorage(t *testing.T) {
 	refund.Kind, refund.IdempotencyKey, refund.RefundOf = domain.KindRefund, "r1", &tx.ID
 	_, _, err = repo.BeginTransaction(ctx, refund)
 	require.NoError(t, err)
+	// parts of one charge, then an edited card
 	refund.IdempotencyKey = "r2"
-	_, _, err = repo.BeginTransaction(ctx, refund)
-	require.Error(t, err, "a charge is refunded at most once")
+	partRefund, _, err := repo.BeginTransaction(ctx, refund)
+	require.NoError(t, err, "a charge can be returned in parts")
+	partRefund.Status, partRefund.AmountCents = domain.TxSucceeded, 300
+	require.NoError(t, repo.FinishTransaction(ctx, *partRefund, nil))
+	refunds, err := repo.Refunds(ctx, tx.ID)
+	require.NoError(t, err)
+	require.Len(t, refunds, 2)
+	assert.EqualValues(t, 300, refunds[1].AmountCents)
+	entries, _, err := repo.ListTransactions(ctx, "u", 10, 0)
+	require.NoError(t, err)
+	assert.EqualValues(t, 300, entries[len(entries)-1].RefundedCents, "only finished refunds count")
+
+	editable, err := repo.AddMethod(ctx, domain.PaymentMethod{
+		UserID: "editor", Token: "tok_e", Brand: "visa", Last4: "4242", ExpMonth: 1, ExpYear: 2030,
+	})
+	require.NoError(t, err)
+	editable.UserID, editable.Label, editable.ExpMonth = "editor", "Work", 5
+	renamed, err := repo.UpdateMethod(ctx, *editable)
+	require.NoError(t, err)
+	assert.Equal(t, "Work", renamed.Label)
+	assert.Equal(t, 5, renamed.ExpMonth)
+	editable.UserID = "someone else"
+	_, err = repo.UpdateMethod(ctx, *editable)
+	require.ErrorIs(t, err, domain.ErrNotFound)
 
 	history, total, err := repo.ListTransactions(ctx, "u", 1, 0)
 	require.NoError(t, err)
-	assert.EqualValues(t, 2, total)
+	assert.EqualValues(t, 3, total)
 	assert.Len(t, history, 1)
 
 	stats, err := repo.Stats(ctx)

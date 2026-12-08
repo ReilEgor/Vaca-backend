@@ -320,7 +320,8 @@ func (c *Client) Refund(ctx context.Context, ref string, amountCents int64, _ st
 	if err != nil {
 		return "", err
 	}
-	if earlier.State == domain.PaymentReversed {
+	// Only a request for the whole payment can be taken for done already: a part has to be asked for.
+	if earlier.State == domain.PaymentReversed && earlier.AmountCents > 0 && amountCents >= earlier.AmountCents {
 		return "lp_refund_" + orderID, nil
 	}
 	p, _, err := c.request(ctx, map[string]any{
@@ -330,7 +331,7 @@ func (c *Client) Refund(ctx context.Context, ref string, amountCents int64, _ st
 		return "", err
 	}
 	if p.Result != "ok" && p.Status != "reversed" {
-		return "", errors.New("liqpay refused the refund: " + p.reason())
+		return "", fmt.Errorf("%w by liqpay: %s", domain.ErrRefundRefused, p.reason())
 	}
 	return "lp_refund_" + orderID, nil
 }

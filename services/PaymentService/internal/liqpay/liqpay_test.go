@@ -173,10 +173,17 @@ func TestRefundAndStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "vaca-1", (*calls)[1]["order_id"])
 
-	c, calls = api(t, map[string]string{"status": `{"result":"ok","status":"reversed","action":"pay"}`})
+	reversed := `{"result":"ok","status":"reversed","action":"pay","amount":9.99}`
+	c, calls = api(t, map[string]string{"status": reversed})
 	_, err = c.Refund(ctx, "lp_vaca-1", 999, "refund:1")
 	require.NoError(t, err)
 	assert.Len(t, *calls, 1, "already returned")
+
+	// a part is not taken for done: the provider has to answer, and its refusal is definite
+	c, calls = api(t, map[string]string{"status": reversed, "refund": `{"result":"error","err_code":"x"}`})
+	_, err = c.Refund(ctx, "lp_vaca-1", 300, "refund:1:300")
+	require.ErrorIs(t, err, domain.ErrRefundRefused)
+	assert.Len(t, *calls, 2)
 
 	c, _ = api(t, map[string]string{"status": unknown, "refund": `{"result":"error","err_code":"x"}`})
 	_, err = c.Refund(ctx, "lp_vaca-1", 999, "refund:1")

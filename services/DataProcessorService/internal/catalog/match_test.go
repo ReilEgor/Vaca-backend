@@ -26,30 +26,34 @@ func TestScore(t *testing.T) {
 	}
 
 	full := me.Score(vacancy)
-	assert.Equal(t, 100, full.Percent)
+	assert.Equal(t, 100, full.rank())
 	assert.Equal(t, []string{"Docker", "Go"}, full.Matched)
 	assert.Empty(t, full.Missing)
 
 	// half of the skills: 30 of 60, the rest is a full match
 	vacancy.Skills = []string{"Go", "Kafka"}
 	half := me.Score(vacancy)
-	assert.Equal(t, 70, half.Percent)
+	assert.Equal(t, 70, half.rank())
 	assert.Equal(t, []string{"Kafka"}, half.Missing)
 
 	// nothing in common
 	none := me.Score(Item{
 		Skills: []string{"PHP"}, Experience: LevelLead, Location: "Kyiv", WorkFormat: FormatOffice, SalaryMax: 1500,
 	})
-	assert.Equal(t, 8, none.Percent, "only half of the expected salary")
+	assert.Equal(t, 8, none.rank(), "only half of the expected salary")
 
-	// the vacancy says nothing: half of every part
-	assert.Equal(t, 50, me.Score(Item{}).Percent)
+	// the technologies cannot be compared: no percent, and the vacancy ranks below any match
+	assert.Nil(t, me.Score(Item{Experience: LevelMiddle, Location: "Львів"}).Percent)
+	assert.Less(t, me.Score(Item{}).rank(), none.rank())
+
+	// a profile without technologies compares the rest, and the vacancy that says nothing gets half
+	assert.Equal(t, 50, NewCandidate("", "middle", "Lviv", 3000).Score(Item{}).rank())
 
 	// remote work suits any city
-	assert.Equal(t, 100, NewCandidate("", "", "Lviv", 0).Score(Item{WorkFormat: FormatRemote, Location: "USA"}).Percent)
+	assert.Equal(t, 100, NewCandidate("", "", "Lviv", 0).Score(Item{WorkFormat: FormatRemote, Location: "USA"}).rank())
 
 	// parts the profile leaves empty do not count against the vacancy
-	assert.Equal(t, 100, NewCandidate("go", "", "", 0).Score(Item{Skills: []string{"Go"}}).Percent)
+	assert.Equal(t, 100, NewCandidate("go", "", "", 0).Score(Item{Skills: []string{"Go"}}).rank())
 
 	assert.InEpsilon(t, overqualified, levelShare(LevelSenior, LevelMiddle), 1e-9)
 	assert.InEpsilon(t, underqualified, levelShare(LevelMiddle, LevelSenior), 1e-9)
@@ -62,5 +66,5 @@ func TestAnnotate(t *testing.T) {
 	assert.Nil(t, items[0].Match, "an empty profile gives no percent")
 
 	NewCandidate("Go", "", "", 0).annotate(items)
-	assert.Equal(t, 100, items[0].Match.Percent)
+	assert.Equal(t, 100, items[0].Match.rank())
 }
