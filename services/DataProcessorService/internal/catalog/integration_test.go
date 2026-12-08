@@ -52,21 +52,25 @@ func TestRankedSearch(t *testing.T) {
 	add("Middle Go developer", "golang, docker", "$3500")
 	add("Middle backend developer", "golang, kafka", "$3500")
 
+	add("Office manager", "documents", "$3500")
+
 	f := Filter{Status: "active", Limit: 2, ByMatch: true, Candidate: NewCandidate("Go, Docker", "middle", "", 3000)}
 	best, total, err := store.Search(ctx, f)
 	require.NoError(t, err)
-	assert.EqualValues(t, 3, total)
+	assert.EqualValues(t, 4, total)
 	require.Len(t, best, 2)
 	assert.Equal(t, "Middle Go developer", best[0].Title)
-	assert.Equal(t, 100, best[0].Match.Percent)
+	assert.Equal(t, 100, best[0].Match.rank())
 	assert.Equal(t, "Middle backend developer", best[1].Title)
 	assert.Equal(t, []string{"Kafka"}, best[1].Match.Missing)
 
 	f.Offset = 2
 	rest, _, err := store.Search(ctx, f)
 	require.NoError(t, err)
-	require.Len(t, rest, 1)
+	require.Len(t, rest, 2)
 	assert.Equal(t, "Senior PHP developer", rest[0].Title)
+	assert.Equal(t, "Office manager", rest[1].Title, "a vacancy without technologies comes last")
+	assert.Nil(t, rest[1].Match.Percent)
 
 	f.Offset = 10
 	none, _, err := store.Search(ctx, f)
@@ -77,8 +81,23 @@ func TestRankedSearch(t *testing.T) {
 	f.Offset, f.ByMatch = 0, false
 	newest, _, err := store.Search(ctx, f)
 	require.NoError(t, err)
-	assert.Equal(t, "Middle backend developer", newest[0].Title)
+	assert.Equal(t, "Office manager", newest[0].Title)
 	assert.NotNil(t, newest[0].Match)
+
+	// technologies stored by an older dictionary are recalculated, manual corrections are not
+	_, err = store.db.Exec(ctx, `UPDATE vacancies SET skills = '{}'`)
+	require.NoError(t, err)
+	_, err = store.db.Exec(ctx, `UPDATE vacancies SET manually_edited = TRUE WHERE title = 'Senior PHP developer'`)
+	require.NoError(t, err)
+	changed, err := store.Retag(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 2, changed)
+	changed, err = store.Retag(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, changed)
+	found, _, err := store.Search(ctx, Filter{Status: "active", Skill: "kafka", Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, found, 1)
 }
 
 func TestStore(t *testing.T) {

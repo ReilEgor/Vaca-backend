@@ -279,7 +279,7 @@ func (s *Store) Search(ctx context.Context, f Filter) ([]Item, int64, error) {
 }
 
 // ranked compares every matching vacancy with the profile and returns the requested page of the best.
-// Equal matches keep the order of an ordinary search.
+// Equal matches keep the order of an ordinary search; vacancies without a percent close the list.
 func (s *Store) ranked(ctx context.Context, f Filter) ([]Item, int64, error) {
 	rows, err := s.db.Query(ctx, rankQuery, f.Query, escapeLike(f.Location), f.Source, f.Experience,
 		f.WorkFormat, escapeLike(f.Skill), f.Status, maxRanked)
@@ -298,7 +298,7 @@ func (s *Store) ranked(ctx context.Context, f Filter) ([]Item, int64, error) {
 	_, err = pgx.ForEachRow(rows, []any{
 		&v.ID, &v.Location, &v.SalaryMin, &v.SalaryMax, &v.Experience, &v.WorkFormat, &v.Skills, &total,
 	}, func() error {
-		all = append(all, scored{id: v.ID, percent: f.Candidate.Score(v).Percent})
+		all = append(all, scored{id: v.ID, percent: f.Candidate.Score(v).rank()})
 		return nil
 	})
 	if err != nil {
@@ -338,6 +338,38 @@ func (s *Store) ranked(ctx context.Context, f Filter) ([]Item, int64, error) {
 
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// Retag brings the stored technologies up to date with the dictionary and returns how many vacancies
+// changed. A scrape recalculates them only when the text of an offer changes. Manual corrections stay.
+func (s *Store) Retag(ctx context.Context) (int, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, title, COALESCE(requirements, ''), COALESCE(description, ''), skills
+		FROM vacancies WHERE NOT manually_edited`)
+	if err != nil {
+		return 0, fmt.Errorf("retag: %w", err)
+	}
+	var (
+		id                               int64
+		title, requirements, description string
+		stored                           []string
+		batch                            pgx.Batch
+	)
+	_, err = pgx.ForEachRow(rows, []any{&id, &title, &requirements, &description, &stored}, func() error {
+		if found := vacancySkills(title, requirements, description); !slices.Equal(found, stored) {
+			batch.Queue(`UPDATE vacancies SET skills = $2 WHERE id = $1 AND NOT manually_edited`, id, found)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("read vacancies to retag: %w", err)
+	}
+	if batch.Len() == 0 {
+		return 0, nil
+	}
+	if err = s.db.SendBatch(ctx, &batch).Close(); err != nil {
+		return 0, fmt.Errorf("retag vacancies: %w", err)
+	}
+	return batch.Len(), nil
 }
 
 // Edit is a manual correction; nil fields stay unchanged.

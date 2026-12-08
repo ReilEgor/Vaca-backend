@@ -173,7 +173,10 @@ func TestSearchByProfile(t *testing.T) {
 	assert.False(t, got.ByMatch)
 	assert.True(t, got.Candidate.Empty())
 
-	// the fake vacancy knows nothing about itself, so it is half a match
+	// the fake vacancy names no technologies, so there is no percent to give; the level is still compared
 	rec = call(t, fakeRepo{}, authkit.RoleUser, http.MethodGet, "/api/v1/catalog/vacancies/1?my_stack=go", "")
+	assert.Contains(t, rec.Body.String(), `"match":{"percent":null`)
+
+	rec = call(t, fakeRepo{}, authkit.RoleUser, http.MethodGet, "/api/v1/catalog/vacancies/1?my_level=middle", "")
 	assert.Contains(t, rec.Body.String(), `"match":{"percent":50`)
 }

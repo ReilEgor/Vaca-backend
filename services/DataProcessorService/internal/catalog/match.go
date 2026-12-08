@@ -69,7 +69,8 @@ func (c Candidate) Empty() bool {
 
 // Match says how well a vacancy suits the candidate (FR-15).
 type Match struct {
-	Percent int      `json:"percent"`
+	// Percent is nil when the technologies cannot be compared: the candidate has some, the vacancy names none.
+	Percent *int     `json:"percent"`
 	Matched []string `json:"matched_skills"`
 	Missing []string `json:"missing_skills"`
 }
@@ -86,17 +87,18 @@ func (c Candidate) Score(v Item) Match {
 		}
 	}
 
+	// Without this a vacancy that says nothing would outrank one that shares some of the technologies.
+	if len(c.Skills) > 0 && len(v.Skills) == 0 {
+		return m
+	}
+
 	var got, total float64
 	add := func(weight, share float64) {
 		got += weight * share
 		total += weight
 	}
 	if len(c.Skills) > 0 {
-		share := unknownShare
-		if len(v.Skills) > 0 {
-			share = float64(len(m.Matched)) / float64(len(v.Skills))
-		}
-		add(weightSkills, share)
+		add(weightSkills, float64(len(m.Matched))/float64(len(v.Skills)))
 	}
 	if c.Level != "" {
 		add(weightExperience, levelShare(c.Level, v.Experience))
@@ -108,7 +110,8 @@ func (c Candidate) Score(v Item) Match {
 		add(weightLocation, c.locationShare(v))
 	}
 	if total > 0 {
-		m.Percent = int(math.Round(got / total * 100))
+		percent := int(math.Round(got / total * 100))
+		m.Percent = &percent
 	}
 	return m
 }
@@ -149,6 +152,14 @@ func (c Candidate) locationShare(v Item) float64 {
 	default:
 		return 0
 	}
+}
+
+// rank orders the vacancies by the match; those without a percent come last.
+func (m Match) rank() int {
+	if m.Percent == nil {
+		return -1
+	}
+	return *m.Percent
 }
 
 // annotate adds the match to the vacancies.
