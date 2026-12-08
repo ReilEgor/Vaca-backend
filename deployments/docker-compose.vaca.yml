@@ -1,17 +1,83 @@
 # Services added for the course work, kept apart from docker-compose.yml. Run both files together:
-#   docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build
+#   docker compose -f docker-compose.yml -f docker-compose.vaca.yml up -d --build
+# .env.example lists the settings.
+
+# Without a name Compose calls the project after the folder, "deployments", and would share containers
+# and volumes with any other project kept in a folder of that name.
+name: vaca
+
+# The database of the user, notification and payment services: the main one unless set otherwise.
+x-user-db: &user-db ${USER_DB_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable}
+# The keys are read inside the compose network, the issuer is the public address of Keycloak.
+x-jwks: &jwks ${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/vaca_realm/protocol/openid-connect/certs}
+x-issuer: &issuer ${KEYCLOAK_ISSUER:-http://localhost:8081/realms/vaca_realm}
+
 services:
+  # The services of docker-compose.yml restart after a failure (ТЗ 4.2); redis already does there.
+  postgres:
+    restart: unless-stopped
+  rabbitmq:
+    restart: unless-stopped
+  elasticsearch:
+    restart: unless-stopped
+  coordinator-service:
+    restart: unless-stopped
+  search-service:
+    restart: unless-stopped
+  state-service:
+    restart: unless-stopped
+
+  # Creates the databases that are missing, on a new volume and on an existing one alike.
+  db-init:
+    image: postgres:15-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      DATA_PROCESSOR_DB_URL: ${DATA_PROCESSOR_DB_URL}
+      USER_DB_URL: *user-db
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+    entrypoint: [ "sh", "-ec" ]
+    command:
+      - |
+        for url in "$$DATA_PROCESSOR_DB_URL" "$$USER_DB_URL" "/$$KEYCLOAK_DB_NAME"; do
+          db=$${url##*/}
+          db=$${db%%\?*}
+          psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$$db'" | grep -q 1 || createdb "$$db"
+        done
+
   # Imports the realm on the first start; an existing realm is left untouched.
   keycloak:
+    image: quay.io/keycloak/keycloak:26.0
     command: start-dev --import-realm
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    ports:
+      - "8081:8080"
     environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${POSTGRES_USER}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set it in .env}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
       # Substituted into the imported realm: the secret of the service account of the UserService.
-      - KEYCLOAK_ADMIN_CLIENT_SECRET=${KEYCLOAK_ADMIN_CLIENT_SECRET:-change-me}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in .env}
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
       - ./keycloak-themes/vaca:/opt/keycloak/themes/vaca:ro
 
   nginx:
+    restart: unless-stopped
     volumes:
       - ../nginx/nginx.vaca.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -26,44 +92,46 @@ services:
       dockerfile: services/UserService/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
     healthcheck:
       test: [ "CMD", "wget", "-qO-", "http://localhost:8080/health" ]
       interval: 10s
       timeout: 3s
       retries: 5
     environment:
-      - HTTP_PORT=8080
-      - USER_DB_SOURCE=${USER_DB_URL}
-      - KEYCLOAK_ADMIN_CLIENT_SECRET=${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
-      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
-      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
-      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      HTTP_PORT: "8080"
+      USER_DB_SOURCE: *user-db
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in .env}
+      KEYCLOAK_JWKS_URL: *jwks
+      KEYCLOAK_ISSUER: *issuer
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set it in .env}
 
   notification-service:
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
       user-service:
         condition: service_healthy
     environment:
-      - HTTP_PORT=8080
-      - RABBIT_URL=${RABBIT_URL}
-      - NOTIFICATION_QUEUE=${NOTIFICATION_QUEUE}
-      - NOTIFICATION_DB_SOURCE=${USER_DB_URL}
-      - SETTINGS_KEY=${SETTINGS_KEY:-}
-      - MONITOR_TARGETS=user-service=http://user-service:8080/health,notification-service=http://notification-service:8080/health,payment-service=http://payment-service:8080/health,dataprocessor-service=http://dataprocessor-service:8080/health
-      - USER_SERVICE_URL=http://user-service:8080
-      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
-      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
-      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
-      - TELEGRAM_POLLING=${TELEGRAM_POLLING:-false}
+      HTTP_PORT: "8080"
+      RABBIT_URL: ${RABBIT_URL}
+      NOTIFICATION_QUEUE: ${NOTIFICATION_QUEUE}
+      NOTIFICATION_DB_SOURCE: *user-db
+      SETTINGS_KEY: ${SETTINGS_KEY:?set it in .env}
+      MONITOR_TARGETS: user-service=http://user-service:8080/health,notification-service=http://notification-service:8080/health,payment-service=http://payment-service:8080/health,dataprocessor-service=http://dataprocessor-service:8080/health
+      USER_SERVICE_URL: http://user-service:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set it in .env}
+      KEYCLOAK_JWKS_URL: *jwks
+      KEYCLOAK_ISSUER: *issuer
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_POLLING: ${TELEGRAM_POLLING:-false}
 
   payment-service:
     build:
@@ -71,21 +139,21 @@ services:
       dockerfile: services/PaymentService/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       user-service:
         condition: service_healthy
     environment:
-      - HTTP_PORT=8080
-      - PAYMENT_DB_SOURCE=${USER_DB_URL}
-      - SETTINGS_KEY=${SETTINGS_KEY:-}
-      - USER_SERVICE_URL=http://user-service:8080
-      - NOTIFICATION_SERVICE_URL=http://notification-service:8080
-      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
-      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
-      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
-      - SITE_URL=${SITE_URL:-http://localhost:5173}
-      - PUBLIC_API_URL=${PUBLIC_API_URL:-}
+      HTTP_PORT: "8080"
+      PAYMENT_DB_SOURCE: *user-db
+      SETTINGS_KEY: ${SETTINGS_KEY:?set it in .env}
+      USER_SERVICE_URL: http://user-service:8080
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set it in .env}
+      KEYCLOAK_JWKS_URL: *jwks
+      KEYCLOAK_ISSUER: *issuer
+      SITE_URL: ${SITE_URL:-http://localhost:5173}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-}
 
   # Reads the newest offers of DOU at the start and then on the schedule; the admin panel starts extra runs.
   dou-scraper:
@@ -116,8 +184,12 @@ services:
       - SCRAPE_PAGE_DELAY=${SCRAPE_PAGE_DELAY:-1s}
 
   dataprocessor-service:
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
     environment:
-      - USER_SERVICE_URL=http://user-service:8080
-      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
-      - KEYCLOAK_JWKS_URL=${KEYCLOAK_JWKS_URL}
-      - KEYCLOAK_ISSUER=${KEYCLOAK_ISSUER}
+      USER_SERVICE_URL: http://user-service:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set it in .env}
+      KEYCLOAK_JWKS_URL: *jwks
+      KEYCLOAK_ISSUER: *issuer
