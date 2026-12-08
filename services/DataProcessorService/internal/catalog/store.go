@@ -74,8 +74,9 @@ type Filter struct {
 
 // Store keeps the vacancies in PostgreSQL.
 type Store struct {
-	db    *pgxpool.Pool
-	rates Rates
+	db       *pgxpool.Pool
+	rates    Rates
+	searcher Searcher
 }
 
 // NewStore builds the store.
@@ -225,8 +226,8 @@ func (s *Store) Get(ctx context.Context, id int64, includeHidden bool) (*Item, e
 	return &i, nil
 }
 
-const searchWhere = `
-WHERE ($1 = '' OR search_vector @@ websearch_to_tsquery('simple', $1))
+// filterWhere applies the filters; $1 is the text query, matched by one of the two searches below.
+const filterWhere = `
   AND ($2 = '' OR location ILIKE '%' || $2 || '%' OR city ILIKE $2)
   AND ($3 = '' OR source = $3)
   AND ($4 = '' OR experience = $4)
@@ -234,27 +235,50 @@ WHERE ($1 = '' OR search_vector @@ websearch_to_tsquery('simple', $1))
   AND ($6 = '' OR $6 ILIKE ANY (skills))
   AND status = $7`
 
-// Results are ranked by relevance (title matches weigh more) and then by freshness.
-const searchOrder = `
+// The text search of PostgreSQL: the fallback when the search index does not answer. Results are ranked
+// by relevance (title matches weigh more) and then by freshness.
+const (
+	textWhere = `
+WHERE ($1 = '' OR search_vector @@ websearch_to_tsquery('simple', $1))` + filterWhere
+	textOrder = `
 ORDER BY CASE WHEN $1 = '' THEN 0 ELSE ts_rank(search_vector, websearch_to_tsquery('simple', $1)) END DESC,
          created_at DESC, id DESC`
+)
 
-const searchQuery = `SELECT ` + itemColumns + `, COUNT(*) OVER () FROM vacancies` + searchWhere + searchOrder + `
+// The search of Elasticsearch: $1 is the list of the matching vacancies, the most relevant first.
+const (
+	indexWhere = `
+WHERE id = ANY ($1::bigint[])` + filterWhere
+	indexOrder = `
+ORDER BY array_position($1::bigint[], id)`
+)
+
+const pageTail = `
 LIMIT $8 OFFSET $9`
 
 // maxRanked bounds how many of the matching vacancies are compared with a profile.
 const maxRanked = 5000
 
-const rankQuery = `SELECT id, COALESCE(location, ''), salary_min, salary_max, experience, work_format, skills,
-COUNT(*) OVER () FROM vacancies` + searchWhere + searchOrder + `
-LIMIT $8`
+const rankColumns = `SELECT id, COALESCE(location, ''), salary_min, salary_max, experience, work_format, skills,
+COUNT(*) OVER () FROM vacancies`
+
+// plan picks the search: the index when there is a text query and it answers, PostgreSQL otherwise.
+// It returns the condition, the order and the first argument of the query.
+func (s *Store) plan(ctx context.Context, f Filter) (where, order string, text any) {
+	if ids, ok := s.matchQuery(ctx, f.Query); ok {
+		return indexWhere, indexOrder, ids
+	}
+	return textWhere, textOrder, f.Query
+}
 
 // Search returns a page of vacancies and the number of matches.
 func (s *Store) Search(ctx context.Context, f Filter) ([]Item, int64, error) {
+	where, order, text := s.plan(ctx, f)
 	if f.ByMatch && !f.Candidate.Empty() {
-		return s.ranked(ctx, f)
+		return s.ranked(ctx, f, where, order, text)
 	}
-	rows, err := s.db.Query(ctx, searchQuery, f.Query, escapeLike(f.Location), f.Source, f.Experience,
+	query := `SELECT ` + itemColumns + `, COUNT(*) OVER () FROM vacancies` + where + order + pageTail
+	rows, err := s.db.Query(ctx, query, text, escapeLike(f.Location), f.Source, f.Experience,
 		f.WorkFormat, escapeLike(f.Skill), f.Status, f.Limit, f.Offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("search: %w", err)
@@ -280,9 +304,10 @@ func (s *Store) Search(ctx context.Context, f Filter) ([]Item, int64, error) {
 
 // ranked compares every matching vacancy with the profile and returns the requested page of the best.
 // Equal matches keep the order of an ordinary search; vacancies without a percent close the list.
-func (s *Store) ranked(ctx context.Context, f Filter) ([]Item, int64, error) {
-	rows, err := s.db.Query(ctx, rankQuery, f.Query, escapeLike(f.Location), f.Source, f.Experience,
-		f.WorkFormat, escapeLike(f.Skill), f.Status, maxRanked)
+func (s *Store) ranked(ctx context.Context, f Filter, where, order string, text any) ([]Item, int64, error) {
+	rows, err := s.db.Query(ctx, rankColumns+where+order+`
+LIMIT $8`, text, escapeLike(f.Location), f.Source, f.Experience, f.WorkFormat, escapeLike(f.Skill), f.Status,
+		maxRanked)
 	if err != nil {
 		return nil, 0, fmt.Errorf("rank: %w", err)
 	}
@@ -356,7 +381,8 @@ func (s *Store) Retag(ctx context.Context) (int, error) {
 	)
 	_, err = pgx.ForEachRow(rows, []any{&id, &title, &requirements, &description, &stored}, func() error {
 		if found := vacancySkills(title, requirements, description); !slices.Equal(found, stored) {
-			batch.Queue(`UPDATE vacancies SET skills = $2 WHERE id = $1 AND NOT manually_edited`, id, found)
+			batch.Queue(`UPDATE vacancies SET skills = $2, updated_at = NOW() WHERE id = $1 AND NOT manually_edited`,
+				id, found)
 		}
 		return nil
 	})

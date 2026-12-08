@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	outPkg "github.com/ReilEgor/Vaca/pkg"
 	search "github.com/ReilEgor/Vaca/services/SearchService/api/proto/gen/elastic"
 	"github.com/ReilEgor/Vaca/services/SearchService/internal/domain"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type SearchHandler struct {
@@ -76,6 +79,34 @@ func (h *SearchHandler) SetVacancies(ctx context.Context, req *search.SetVacanci
 		return nil, err
 	}
 	return &search.SetVacanciesResponse{}, nil
+}
+
+// IndexCatalog stores the vacancies of the catalog in the search index.
+func (h *SearchHandler) IndexCatalog(ctx context.Context, req *search.IndexCatalogRequest) (*search.IndexCatalogResponse, error) {
+	documents := make([]domain.CatalogDocument, 0, len(req.GetDocuments()))
+	for _, d := range req.GetDocuments() {
+		documents = append(documents, domain.CatalogDocument{
+			ID: d.GetId(), Title: d.GetTitle(), Company: d.GetCompany(), Location: d.GetLocation(),
+			Description: d.GetDescription(), Requirements: d.GetRequirements(), About: d.GetAbout(),
+			Skills: d.GetSkills(),
+		})
+	}
+	if err := h.usecase.IndexCatalog(ctx, documents); err != nil {
+		return nil, status.Errorf(codes.Unavailable, "index catalog: %v", err)
+	}
+	return &search.IndexCatalogResponse{}, nil
+}
+
+// SearchCatalog finds the vacancies of the catalog that match the query.
+func (h *SearchHandler) SearchCatalog(ctx context.Context, req *search.SearchCatalogRequest) (*search.SearchCatalogResponse, error) {
+	if strings.TrimSpace(req.GetQuery()) == "" {
+		return nil, status.Error(codes.InvalidArgument, "query is required")
+	}
+	ids, err := h.usecase.SearchCatalog(ctx, req.GetQuery(), int(req.GetLimit()))
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "search catalog: %v", err)
+	}
+	return &search.SearchCatalogResponse{Ids: ids}, nil
 }
 
 func (h *SearchHandler) GetVacancies(ctx context.Context, req *search.GetVacanciesRequest) (*search.GetVacanciesResponse, error) {

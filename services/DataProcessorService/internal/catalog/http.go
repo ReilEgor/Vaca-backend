@@ -162,7 +162,7 @@ func (a *api) search(c *gin.Context) {
 	}
 	f := Filter{
 		Query: c.Query("query"), Location: c.Query("location"), Source: c.Query("source"),
-		Experience: c.Query("experience"), WorkFormat: c.Query("work_format"), Skill: c.Query("skill"),
+		Experience: c.Query("experience"), WorkFormat: c.Query("work_format"), Skill: CanonicalSkill(c.Query("skill")),
 		Status: "active", Limit: min(limit, maxPageSize), Offset: max(intQuery(c, "offset", 0), 0),
 		Candidate: candidate(c), ByMatch: c.Query("sort") == "match",
 	}
@@ -297,7 +297,7 @@ func (a *api) archive(c *gin.Context) {
 func (a *api) filter(c *gin.Context) (AnalyticsFilter, bool) {
 	now := a.now()
 	f := AnalyticsFilter{
-		Skill: c.Query("skill"), Experience: c.Query("experience"), City: c.Query("location"),
+		Skill: CanonicalSkill(c.Query("skill")), Experience: c.Query("experience"), City: c.Query("location"),
 		From: now.AddDate(0, -max(intQuery(c, "months", defaultMonths), 1), 0), To: now.AddDate(0, 0, 1),
 	}
 	for key, target := range map[string]*time.Time{"from": &f.From, "to": &f.To} {

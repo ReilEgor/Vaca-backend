@@ -45,7 +45,39 @@ message GetVacanciesResponse{
   repeated Vacancy vacancies = 1;
 }
 
+// CatalogDocument is a vacancy of the catalog as it is searched. The catalog in PostgreSQL stays the
+// source of the data: a search returns only identifiers.
+message CatalogDocument {
+  int64 id = 1;
+  string title = 2;
+  string company = 3;
+  string location = 4;
+  string description = 5;
+  string requirements = 6;
+  string about = 7;
+  repeated string skills = 8;
+}
+
+// IndexCatalog
+message IndexCatalogRequest {
+  repeated CatalogDocument documents = 1;
+}
+message IndexCatalogResponse {
+}
+
+// SearchCatalog
+message SearchCatalogRequest {
+  string query = 1;
+  int32 limit = 2;
+}
+message SearchCatalogResponse {
+  // The best match first.
+  repeated int64 ids = 1;
+}
+
 service SearchService {
   rpc SetVacancies (SetVacanciesRequest) returns (SetVacanciesResponse);
   rpc GetVacancies (GetVacanciesRequest) returns (GetVacanciesResponse);
+  rpc IndexCatalog (IndexCatalogRequest) returns (IndexCatalogResponse);
+  rpc SearchCatalog (SearchCatalogRequest) returns (SearchCatalogResponse);
 }

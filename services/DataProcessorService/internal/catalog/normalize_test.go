@@ -89,3 +89,12 @@ func TestNormalize(t *testing.T) {
 	require.True(t, ok)
 	assert.LessOrEqual(t, len([]rune(long.SalaryText)), maxSalaryRaw)
 }
+
+func TestCanonicalSkill(t *testing.T) {
+	for in, want := range map[string]string{
+		"golang": "Go", "go": "Go", " GO ": "Go", "k8s": "Kubernetes", "postgres": "PostgreSQL",
+		"js": "JavaScript", "dotnet": ".NET", "Rust": "Rust", "something": "something", "": "",
+	} {
+		assert.Equal(t, want, CanonicalSkill(in), in)
+	}
+}

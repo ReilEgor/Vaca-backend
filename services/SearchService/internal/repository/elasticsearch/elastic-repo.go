@@ -14,8 +14,9 @@ import (
 )
 
 type ElasticRepository struct {
-	client *elastic.TypedClient
-	logger *slog.Logger
+	client  *elastic.TypedClient
+	logger  *slog.Logger
+	catalog catalog
 }
 
 func NewElasticRepository(client *elastic.TypedClient) domain.SearchRepository {

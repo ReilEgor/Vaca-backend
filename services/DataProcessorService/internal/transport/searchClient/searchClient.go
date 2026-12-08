@@ -2,15 +2,21 @@ package searchClient
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"time"
 
 	outPkg "github.com/ReilEgor/Vaca/pkg"
+	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/catalog"
 	"github.com/ReilEgor/Vaca/services/DataProcessorService/internal/config"
 	elastic "github.com/ReilEgor/Vaca/services/SearchService/api/proto/gen/elastic"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
+
+// matchTimeout keeps a slow index from holding the search page: the catalog then searches by itself.
+const matchTimeout = 2 * time.Second
 
 type SearchClient struct {
 	client elastic.SearchServiceClient
@@ -87,6 +93,32 @@ func (c *SearchClient) SetVacancies(ctx context.Context, vacancies outPkg.Scrape
 		return err
 	}
 	return nil
+}
+
+// Index implements catalog.Searcher.
+func (c *SearchClient) Index(ctx context.Context, documents []catalog.SearchDocument) error {
+	req := &elastic.IndexCatalogRequest{Documents: make([]*elastic.CatalogDocument, 0, len(documents))}
+	for _, d := range documents {
+		req.Documents = append(req.Documents, &elastic.CatalogDocument{
+			Id: d.ID, Title: d.Title, Company: d.Company, Location: d.Location, Description: d.Description,
+			Requirements: d.Requirements, About: d.About, Skills: d.Skills,
+		})
+	}
+	if _, err := c.client.IndexCatalog(ctx, req); err != nil {
+		return fmt.Errorf("index catalog: %w", err)
+	}
+	return nil
+}
+
+// Match implements catalog.Searcher.
+func (c *SearchClient) Match(ctx context.Context, query string, limit int) ([]int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, matchTimeout)
+	defer cancel()
+	resp, err := c.client.SearchCatalog(ctx, &elastic.SearchCatalogRequest{Query: query, Limit: int32(limit)}) //nolint:gosec // the catalog limits it.
+	if err != nil {
+		return nil, fmt.Errorf("search catalog: %w", err)
+	}
+	return resp.GetIds(), nil
 }
 
 func (c *SearchClient) GetVacancies(ctx context.Context, filter outPkg.VacancyFilter) ([]*outPkg.Vacancy, error) {
