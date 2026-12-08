@@ -1,0 +1,49 @@
+# HTTPS for everything between the browser and the platform. Add it after the other files:
+#   sh ../scripts/https-cert.sh
+#   (in the frontend repository) npm run build -- --mode https
+#   docker compose -f docker-compose.yml -f docker-compose.vaca.yml -f docker-compose.https.yml up -d --build
+# The site is https://localhost, Keycloak https://localhost:8443. FRONTEND_DIST in .env names the built
+# web client; PUBLIC_HOST is the host name when it is not localhost.
+
+x-issuer: &issuer https://${PUBLIC_HOST:-localhost}:8443/realms/vaca_realm
+
+services:
+  edge:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8443:8443"
+    volumes:
+      - ../nginx/nginx.https.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ${FRONTEND_DIST:?set it in .env to the dist folder of the built web client}:/usr/share/nginx/html:ro
+    depends_on:
+      - nginx
+      - keycloak
+
+  # Reachable only through the edge.
+  nginx:
+    ports: !reset []
+
+  keycloak:
+    ports: !reset []
+    environment:
+      KC_HOSTNAME: https://${PUBLIC_HOST:-localhost}:8443
+      KC_PROXY_HEADERS: xforwarded
+
+  # The issuer of the tokens is the public address of Keycloak.
+  user-service:
+    environment:
+      KEYCLOAK_ISSUER: *issuer
+  notification-service:
+    environment:
+      KEYCLOAK_ISSUER: *issuer
+  dataprocessor-service:
+    environment:
+      KEYCLOAK_ISSUER: *issuer
+  payment-service:
+    environment:
+      KEYCLOAK_ISSUER: *issuer
+      SITE_URL: https://${PUBLIC_HOST:-localhost}

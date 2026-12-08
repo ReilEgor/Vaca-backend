@@ -145,17 +145,29 @@ Response Body(GET /sources):
 
 ```bash
 # 1. Clone
-git clone https://github.com/ReilEgor/Vaca
-cd Vaca/deployments
+git clone https://github.com/ReilEgor/Vaca-backend
+cd Vaca-backend/deployments
 
+# 2. Create .env and replace every "change_me" / "change-me" and password
+cp .env.example .env
 
-# 2. Fill .env with Environment Variables
-touch .env
-
-# 3. Run with Docker Compose
-docker-compose up --build
+# 3. Run: the application, then backups and monitoring
+docker compose -f docker-compose.yml -f docker-compose.vaca.yml -f docker-compose.ops.yml up -d --build
 ```
-Wait ~30–90 seconds until services are ready.
+Wait a few minutes on the first start. The API is on http://localhost/api/v1, Keycloak on http://localhost:8081,
+Grafana on http://localhost:3000. The web client is a separate repository,
+[Vaca-frontend](https://github.com/ReilEgor/Vaca-frontend).
+
+### HTTPS
+
+```bash
+sh ../scripts/https-cert.sh                 # self-signed, or trusted when mkcert is installed
+(cd ../../Vaca-frontend && npm ci && npm run build -- --mode https)
+docker compose -f docker-compose.yml -f docker-compose.vaca.yml -f docker-compose.https.yml up -d --build
+```
+The site is then https://localhost and Keycloak https://localhost:8443; plain HTTP is redirected. TLS ends at
+the edge nginx. A realm imported before keeps its redirect addresses: add `https://localhost/*` to the client
+`vaca_frontend` in the Keycloak console.
 
 ---
 
@@ -221,6 +233,7 @@ chat and delivers them (ТЗ 4.1.5).
 
 Run the whole stack from `deployments/`:
 `docker compose -f docker-compose.yml -f docker-compose.vaca.yml up --build`
+(see Quick Start for the `.env`).
 
 ## PaymentService
 
@@ -231,10 +244,13 @@ Tariff plans, subscriptions and payments (ТЗ 4.1.6). **The gateway is a sandbo
 |--------|------|------|
 | GET | `/plans` | public |
 | GET/POST/DELETE | `/subscription` (POST `{"plan":"pro","trial":true}`, DELETE cancels auto-renewal) | user |
-| GET/POST/DELETE | `/payment-methods`, PUT `/payment-methods/{id}/default` | user |
+| GET/POST/DELETE | `/payment-methods`, PATCH `/payment-methods/{id}` (`label`, `exp_month`, `exp_year`), PUT `/payment-methods/{id}/default` | user |
 | GET | `/transactions`, `/transactions/{id}/receipt` | user |
 | GET/POST | `/manage/users/{id}/subscription`, `/transactions`, `/grant`, `/manage/transactions/{id}/refund` | manager |
 | GET/PUT/DELETE | `/admin/plans`, `/admin/stats` | admin |
+
+A refund takes an optional `{"amount_cents": n}`; without it everything left of the charge is returned. The access
+ends once the whole charge is returned.
 
 Charges are idempotent, the subscription changes in the same database transaction as the charge, and the tier is
 pushed to the UserService with retries. A job reminds 3 days before a charge and retries a declined card for 3 days.
