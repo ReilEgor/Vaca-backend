@@ -122,6 +122,25 @@ func (m *memory) FinishTransaction(_ context.Context, t domain.Transaction, s *d
 	return nil
 }
 
+func (m *memory) Refunds(_ context.Context, chargeID int64) ([]domain.Transaction, error) {
+	var out []domain.Transaction
+	for _, tx := range m.txs {
+		if tx.RefundOf != nil && *tx.RefundOf == chargeID {
+			out = append(out, tx)
+		}
+	}
+	return out, nil
+}
+
+func (m *memory) UpdateMethod(_ context.Context, pm domain.PaymentMethod) (*domain.PaymentMethod, error) {
+	for i := range m.methods {
+		if m.methods[i].ID == pm.ID {
+			m.methods[i] = pm
+		}
+	}
+	return &pm, nil
+}
+
 func (m *memory) GetTransaction(_ context.Context, id int64) (*domain.Transaction, error) {
 	if id < 1 || int(id) > len(m.txs) {
 		return nil, domain.ErrNotFound
@@ -382,18 +401,64 @@ func TestRefundAndGrant(t *testing.T) {
 		_, err := w.Subscribe(ctx, "u", "pro", false)
 		require.NoError(t, err)
 
-		refund, err := w.Refund(ctx, 1)
+		refund, err := w.Refund(ctx, 1, 0)
 
 		require.NoError(t, err)
 		assert.Equal(t, domain.KindRefund, refund.Kind)
 		assert.Equal(t, domain.StatusExpired, w.repo.subs["u"].Status)
 		assert.Equal(t, "default", w.acc.tier)
 
-		_, err = w.Refund(ctx, 1)
+		_, err = w.Refund(ctx, 1, 0)
 		require.ErrorIs(t, err, domain.ErrConflict)
-		_, err = w.Refund(ctx, refund.ID)
+		_, err = w.Refund(ctx, refund.ID, 0)
 		require.ErrorIs(t, err, domain.ErrConflict)
 		assert.Equal(t, 1, w.gw.refunds)
+	})
+
+	t.Run("parts of a charge are returned until nothing is left", func(t *testing.T) {
+		w := newWorld().withCard()
+		_, err := w.Subscribe(ctx, "u", "pro", false)
+		require.NoError(t, err)
+
+		part, err := w.Refund(ctx, 1, 300)
+		require.NoError(t, err)
+		assert.EqualValues(t, 300, part.AmountCents)
+		assert.Equal(t, domain.StatusActive, w.repo.subs["u"].Status, "a part keeps the access")
+
+		_, err = w.Refund(ctx, 1, 700)
+		require.ErrorIs(t, err, domain.ErrInvalidInput, "more than is left")
+
+		rest, err := w.Refund(ctx, 1, 0)
+		require.NoError(t, err)
+		assert.EqualValues(t, 699, rest.AmountCents)
+		assert.Equal(t, domain.StatusExpired, w.repo.subs["u"].Status)
+
+		_, err = w.Refund(ctx, 1, 1)
+		require.ErrorIs(t, err, domain.ErrConflict)
+		assert.Equal(t, 2, w.gw.refunds)
+	})
+
+	t.Run("a refund without an answer is repeated with the same amount, a refused one with any", func(t *testing.T) {
+		w := newWorld().withCard()
+		_, err := w.Subscribe(ctx, "u", "pro", false)
+		require.NoError(t, err)
+
+		w.gw.err = errors.New("timeout")
+		_, err = w.Refund(ctx, 1, 300)
+		require.ErrorIs(t, err, domain.ErrGatewayUnhandled)
+		w.gw.err = nil
+		_, err = w.Refund(ctx, 1, 500)
+		require.ErrorIs(t, err, domain.ErrConflict)
+
+		w.gw.err = domain.ErrRefundRefused
+		_, err = w.Refund(ctx, 1, 300)
+		require.ErrorIs(t, err, domain.ErrRefundRefused)
+		w.gw.err = nil
+		done, err := w.Refund(ctx, 1, 500)
+		require.NoError(t, err)
+		assert.EqualValues(t, 500, done.AmountCents)
+		assert.Equal(t, domain.TxSucceeded, done.Status)
+		assert.Len(t, w.repo.txs, 2, "one charge and one refund")
 	})
 
 	t.Run("a grant creates temporary access and extends an existing one", func(t *testing.T) {

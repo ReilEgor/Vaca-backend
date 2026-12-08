@@ -353,7 +353,7 @@ func (b *Billing) declined(ctx context.Context, order domain.Checkout, reason st
 }
 
 // reversed records money the provider returned on its own, for example from its merchant cabinet.
-// A refund made by a manager is already recorded and stays as it is.
+// A refund made by a manager, whole or partial, is already recorded and stays as it is.
 func (b *Billing) reversed(
 	ctx context.Context, order domain.Checkout, reference string,
 ) (*domain.Subscription, error) {
@@ -367,7 +367,44 @@ func (b *Billing) reversed(
 	if created || charge.Status != domain.TxSucceeded {
 		return nil, fmt.Errorf("%w: no successful charge to reverse", domain.ErrConflict)
 	}
-	refund, created, err := b.repo.BeginTransaction(ctx, domain.Transaction{
+	refund, err := b.reversalOf(ctx, *charge)
+	if err != nil || refund == nil {
+		return nil, err
+	}
+	refund.Status, refund.GatewayRef = domain.TxSucceeded, reference
+	var ended *domain.Subscription
+	if refund.AmountCents >= charge.AmountCents {
+		if ended, err = b.paidAccess(ctx, *charge); err != nil {
+			return nil, err
+		}
+	}
+	if err = b.repo.FinishTransaction(ctx, *refund, ended); err != nil {
+		return nil, fmt.Errorf("record refund: %w", err)
+	}
+	return ended, nil
+}
+
+// reversalOf picks the refund a report of returned money belongs to: nil when a refund of the charge
+// is already recorded, the unfinished one, or a new one of the whole charge.
+func (b *Billing) reversalOf(ctx context.Context, charge domain.Transaction) (*domain.Transaction, error) {
+	earlier, err := b.repo.Refunds(ctx, charge.ID)
+	if err != nil {
+		return nil, fmt.Errorf("earlier refunds: %w", err)
+	}
+	var pending *domain.Transaction
+	for _, r := range earlier {
+		switch r.Status {
+		case domain.TxSucceeded:
+			return nil, nil
+		case domain.TxPending:
+			pending = &r
+		case domain.TxFailed:
+		}
+	}
+	if pending != nil {
+		return pending, nil
+	}
+	refund, _, err := b.repo.BeginTransaction(ctx, domain.Transaction{
 		UserID: charge.UserID, PlanCode: charge.PlanCode, AmountCents: charge.AmountCents,
 		Currency: charge.Currency, Kind: domain.KindRefund, Status: domain.TxPending,
 		IdempotencyKey: "refund:" + strconv.FormatInt(charge.ID, 10), RefundOf: &charge.ID,
@@ -375,21 +412,7 @@ func (b *Billing) reversed(
 	if err != nil {
 		return nil, fmt.Errorf("begin refund: %w", err)
 	}
-	if !created && refund.Status == domain.TxSucceeded {
-		return nil, nil
-	}
-	refund.Status, refund.GatewayRef = domain.TxSucceeded, reference
-	current, err := b.Subscription(ctx, order.UserID)
-	if err != nil {
-		return nil, err
-	}
-	var ended *domain.Subscription
-	if current.Live() && current.PlanCode == charge.PlanCode {
-		expire(current, b.now())
-		ended = current
-	}
-	if err = b.repo.FinishTransaction(ctx, *refund, ended); err != nil {
-		return nil, fmt.Errorf("record refund: %w", err)
-	}
-	return ended, nil
+	// a refused attempt of a manager is reused for the whole charge
+	refund.AmountCents = charge.AmountCents
+	return refund, nil
 }

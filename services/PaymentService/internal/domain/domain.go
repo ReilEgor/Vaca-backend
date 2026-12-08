@@ -9,11 +9,13 @@ import (
 
 // Errors of the service.
 var (
-	ErrNotFound         = errors.New("not found")
-	ErrInvalidInput     = errors.New("invalid input")
-	ErrConflict         = errors.New("conflict")
-	ErrNoPaymentMethod  = errors.New("a payment method is required")
-	ErrPaymentDeclined  = errors.New("payment declined")
+	ErrNotFound        = errors.New("not found")
+	ErrInvalidInput    = errors.New("invalid input")
+	ErrConflict        = errors.New("conflict")
+	ErrNoPaymentMethod = errors.New("a payment method is required")
+	ErrPaymentDeclined = errors.New("payment declined")
+	// ErrRefundRefused is a definite "no" of the provider: no money moved.
+	ErrRefundRefused    = errors.New("the refund was refused")
 	ErrGatewayUnhandled = errors.New("payment gateway is unavailable")
 )
 
@@ -47,8 +49,18 @@ type PaymentMethod struct {
 	ExpMonth  int    `json:"exp_month"`
 	ExpYear   int    `json:"exp_year"`
 	IsDefault bool   `json:"is_default"`
+	// Label is the name the owner gave to the card.
+	Label string `json:"label"`
 	// Hosted reports a card saved on the page of the provider.
 	Hosted bool `json:"hosted"`
+}
+
+// MethodEdit changes a stored card; nil fields stay. The number is never stored, so another card is
+// added instead of editing it.
+type MethodEdit struct {
+	Label    *string
+	ExpMonth *int
+	ExpYear  *int
 }
 
 // SubscriptionStatus is the billing state of a subscription.
@@ -117,6 +129,8 @@ type Transaction struct {
 	RefundOf       *int64            `json:"refund_of,omitempty"`
 	Error          string            `json:"error,omitempty"`
 	CreatedAt      time.Time         `json:"created_at"`
+	// RefundedCents is how much of a charge was returned; filled in the history only.
+	RefundedCents int64 `json:"refunded_cents,omitempty"`
 }
 
 // Stats is the financial summary of the platform.
@@ -138,6 +152,8 @@ type Repository interface {
 	// AddMethod stores a method; the first one, or one marked default, becomes the default.
 	AddMethod(ctx context.Context, m PaymentMethod) (*PaymentMethod, error)
 	SetDefaultMethod(ctx context.Context, userID string, id int64) error
+	// UpdateMethod stores the label and the expiry date of the card.
+	UpdateMethod(ctx context.Context, m PaymentMethod) (*PaymentMethod, error)
 	DeleteMethod(ctx context.Context, userID string, id int64) error
 
 	// WithUserLock serializes billing operations of one user across replicas.
@@ -154,6 +170,8 @@ type Repository interface {
 	// BeginTransaction inserts a pending transaction. When the idempotency key exists, the stored
 	// transaction is returned with created=false.
 	BeginTransaction(ctx context.Context, t Transaction) (stored *Transaction, created bool, err error)
+	// Refunds lists the refunds of a charge, in every state.
+	Refunds(ctx context.Context, chargeID int64) ([]Transaction, error)
 	// FinishTransaction stores the outcome and, in the same database transaction, the new subscription.
 	FinishTransaction(ctx context.Context, t Transaction, s *Subscription) error
 	GetTransaction(ctx context.Context, id int64) (*Transaction, error)
@@ -192,6 +210,7 @@ type Billing interface {
 	Methods(ctx context.Context, userID string) ([]PaymentMethod, error)
 	AddMethod(ctx context.Context, m PaymentMethod) (*PaymentMethod, error)
 	SetDefaultMethod(ctx context.Context, userID string, id int64) error
+	EditMethod(ctx context.Context, userID string, id int64, edit MethodEdit) (*PaymentMethod, error)
 	DeleteMethod(ctx context.Context, userID string, id int64) error
 
 	Subscription(ctx context.Context, userID string) (*Subscription, error)
@@ -208,6 +227,7 @@ type Billing interface {
 	Receipt(ctx context.Context, userID string, id int64) (*Transaction, error)
 
 	GrantPremium(ctx context.Context, userID string, days int) (*Subscription, error)
-	Refund(ctx context.Context, txID int64) (*Transaction, error)
+	// Refund returns the amount of a charge; zero returns everything that is left of it.
+	Refund(ctx context.Context, txID, amountCents int64) (*Transaction, error)
 	Stats(ctx context.Context) (Stats, error)
 }

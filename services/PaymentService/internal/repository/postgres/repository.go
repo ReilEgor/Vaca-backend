@@ -120,11 +120,11 @@ func (r *Repository) DeactivatePlan(ctx context.Context, code string) error {
 	return affected(r.db.Exec(ctx, `UPDATE billing_plans SET active = FALSE WHERE code = $1`, code))
 }
 
-const methodColumns = `id, user_id, token, brand, last4, exp_month, exp_year, is_default`
+const methodColumns = `id, user_id, token, brand, last4, exp_month, exp_year, is_default, label`
 
 func scanMethod(row pgx.Row) (domain.PaymentMethod, error) {
 	var m domain.PaymentMethod
-	err := row.Scan(&m.ID, &m.UserID, &m.Token, &m.Brand, &m.Last4, &m.ExpMonth, &m.ExpYear, &m.IsDefault)
+	err := row.Scan(&m.ID, &m.UserID, &m.Token, &m.Brand, &m.Last4, &m.ExpMonth, &m.ExpYear, &m.IsDefault, &m.Label)
 	m.Hosted = strings.HasPrefix(m.Token, domain.LiqPayTokenPrefix)
 	return m, err //nolint:wrapcheck // callers add the context.
 }
@@ -178,6 +178,18 @@ func (r *Repository) SetDefaultMethod(ctx context.Context, userID string, id int
 		return fmt.Errorf("set default: %w", err)
 	}
 	return nil
+}
+
+// UpdateMethod stores the label and the expiry date of a card of the user.
+func (r *Repository) UpdateMethod(ctx context.Context, m domain.PaymentMethod) (*domain.PaymentMethod, error) {
+	out, err := scanMethod(r.db.QueryRow(ctx, `
+		UPDATE billing_payment_methods SET label = $3, exp_month = $4, exp_year = $5
+		WHERE user_id = $1 AND id = $2 RETURNING `+methodColumns,
+		m.UserID, m.ID, m.Label, m.ExpMonth, m.ExpYear))
+	if err != nil {
+		return nil, wrap("update method", err)
+	}
+	return &out, nil
 }
 
 // DeleteMethod removes a card and promotes another one when the default was removed.
@@ -336,8 +348,9 @@ func (r *Repository) FinishTransaction(
 ) error {
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if err := affected(tx.Exec(ctx,
-			`UPDATE billing_transactions SET status = $2, gateway_ref = $3, error = $4 WHERE id = $1`,
-			t.ID, t.Status, t.GatewayRef, t.Error)); err != nil {
+			`UPDATE billing_transactions SET status = $2, gateway_ref = $3, error = $4, amount_cents = $5
+				WHERE id = $1`,
+			t.ID, t.Status, t.GatewayRef, t.Error, t.AmountCents)); err != nil {
 			return err
 		}
 		if s == nil {
@@ -349,6 +362,16 @@ func (r *Repository) FinishTransaction(
 		return fmt.Errorf("finish transaction: %w", err)
 	}
 	return nil
+}
+
+// Refunds lists the refunds of a charge.
+func (r *Repository) Refunds(ctx context.Context, chargeID int64) ([]domain.Transaction, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT `+txColumns+` FROM billing_transactions WHERE refund_of = $1 ORDER BY id`, chargeID)
+	if err != nil {
+		return nil, fmt.Errorf("list refunds: %w", err)
+	}
+	return collect(rows, func(rows pgx.Rows) (domain.Transaction, error) { return scanTx(rows) })
 }
 
 // GetTransaction returns one transaction.
@@ -364,13 +387,21 @@ func (r *Repository) GetTransaction(ctx context.Context, id int64) (*domain.Tran
 func (r *Repository) ListTransactions(
 	ctx context.Context, userID string, limit, offset int,
 ) ([]domain.Transaction, int64, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+txColumns+`, COUNT(*) OVER () FROM billing_transactions
+	rows, err := r.db.Query(ctx, `SELECT `+txColumns+`,
+		(SELECT COALESCE(SUM(back.amount_cents), 0)::BIGINT FROM billing_transactions back
+			WHERE back.refund_of = billing_transactions.id AND back.status = 'succeeded'),
+		COUNT(*) OVER () FROM billing_transactions
 		WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list transactions: %w", err)
 	}
 	var total int64
-	out, err := collect(rows, func(rows pgx.Rows) (domain.Transaction, error) { return scanTx(rows, &total) })
+	out, err := collect(rows, func(rows pgx.Rows) (domain.Transaction, error) {
+		var refunded int64
+		t, scanErr := scanTx(rows, &refunded, &total)
+		t.RefundedCents = refunded
+		return t, scanErr
+	})
 	if err != nil {
 		return nil, 0, err
 	}

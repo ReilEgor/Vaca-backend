@@ -62,7 +62,11 @@ func (f fake) GrantPremium(context.Context, string, int) (*domain.Subscription, 
 	return &domain.Subscription{}, f.err
 }
 
-func (f fake) Refund(context.Context, int64) (*domain.Transaction, error) {
+func (f fake) EditMethod(context.Context, string, int64, domain.MethodEdit) (*domain.PaymentMethod, error) {
+	return &domain.PaymentMethod{}, f.err
+}
+
+func (f fake) Refund(context.Context, int64, int64) (*domain.Transaction, error) {
 	return &domain.Transaction{}, f.err
 }
 
@@ -133,6 +137,8 @@ var routes = []struct {
 	{http.MethodGet, "/manage/users/u2/transactions", "", authkit.RoleManager, 200},
 	{http.MethodPost, "/manage/users/u2/grant", `{"days":3}`, authkit.RoleManager, 200},
 	{http.MethodPost, "/manage/transactions/3/refund", "", authkit.RoleManager, 200},
+	{http.MethodPost, "/manage/transactions/3/refund", `{"amount_cents":300}`, authkit.RoleManager, 200},
+	{http.MethodPatch, "/payment-methods/1", `{"label":"Work card"}`, authkit.RoleUser, 200},
 	{http.MethodGet, "/admin/plans", "", authkit.RoleAdmin, 200},
 	{http.MethodPut, "/admin/plans/team", `{"name":"x"}`, authkit.RoleAdmin, 204},
 	{http.MethodDelete, "/admin/plans/team", "", authkit.RoleAdmin, 204},
@@ -169,6 +175,9 @@ func TestDomainErrorsAndOutput(t *testing.T) {
 		}
 		assert.Equal(t, http.StatusBadRequest, serve(t, fake{}, authkit.RoleUser, method, base+path, "").Code)
 	}
+	zero := serve(t, fake{}, authkit.RoleManager, http.MethodPost, base+"/manage/transactions/3/refund",
+		`{"amount_cents":0}`)
+	assert.Equal(t, http.StatusBadRequest, zero.Code, "an amount of zero is not everything")
 	bad := serve(t, fake{}, authkit.RoleUser, http.MethodPost, base+"/subscription", "[")
 	assert.Equal(t, http.StatusBadRequest, bad.Code)
 

@@ -52,6 +52,7 @@ func NewServer(uc domain.Billing, verifier authkit.Verifier, opts ...Option) *Se
 	me.GET("/payment-methods", s.methods)
 	me.POST("/payment-methods", s.addMethod)
 	me.PUT("/payment-methods/:id/default", s.setDefaultMethod)
+	me.PATCH("/payment-methods/:id", s.editMethod)
 	me.DELETE("/payment-methods/:id", s.deleteMethod)
 	me.GET("/provider", s.provider)
 	me.POST("/checkout", s.startCheckout)
@@ -233,6 +234,24 @@ func (s *Server) setDefaultMethod(c *gin.Context) {
 	}
 }
 
+func (s *Server) editMethod(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Label    *string `json:"label"`
+		ExpMonth *int    `json:"exp_month"`
+		ExpYear  *int    `json:"exp_year"`
+	}
+	if !bind(c, &req) {
+		return
+	}
+	m, err := s.uc.EditMethod(c.Request.Context(), userID(c), id,
+		domain.MethodEdit{Label: req.Label, ExpMonth: req.ExpMonth, ExpYear: req.ExpYear})
+	respond(c, http.StatusOK, m, err)
+}
+
 func (s *Server) deleteMethod(c *gin.Context) {
 	if id, ok := idParam(c); ok {
 		respond(c, http.StatusNoContent, nil, s.uc.DeleteMethod(c.Request.Context(), userID(c), id))
@@ -282,10 +301,26 @@ func (s *Server) grant(c *gin.Context) {
 }
 
 func (s *Server) refund(c *gin.Context) {
-	if id, ok := idParam(c); ok {
-		t, err := s.uc.Refund(c.Request.Context(), id)
-		respond(c, http.StatusOK, t, err)
+	id, ok := idParam(c)
+	if !ok {
+		return
 	}
+	// Without a body everything that is left of the charge is returned.
+	var req struct {
+		AmountCents *int64 `json:"amount_cents"`
+	}
+	if c.Request.ContentLength != 0 && !bind(c, &req) {
+		return
+	}
+	var amount int64
+	if req.AmountCents != nil {
+		if amount = *req.AmountCents; amount <= 0 {
+			fail(c, http.StatusBadRequest, "the amount must be positive")
+			return
+		}
+	}
+	t, err := s.uc.Refund(c.Request.Context(), id, amount)
+	respond(c, http.StatusOK, t, err)
 }
 
 func (s *Server) stats(c *gin.Context) {
