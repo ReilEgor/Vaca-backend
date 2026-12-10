@@ -104,10 +104,17 @@ func run(ctx context.Context) error {
 		Channels:      sender,
 		BotName: func(ctx context.Context) (string, error) {
 			token, tokenErr := sender.BotToken(ctx)
-			if tokenErr != nil || token == "" {
-				return "", tokenErr
+			if tokenErr != nil {
+				return "", fmt.Errorf("read the bot token: %w", tokenErr)
 			}
-			return clients.NewTelegram(cfg.TelegramAPIURL, token).Username(ctx)
+			if token == "" {
+				return "", nil
+			}
+			name, nameErr := clients.NewTelegram(cfg.TelegramAPIURL, token).Username(ctx)
+			if nameErr != nil {
+				return "", fmt.Errorf("ask for the name of the bot: %w", nameErr)
+			}
+			return name, nil
 		},
 		Monitor: health,
 		Audit:   ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken),

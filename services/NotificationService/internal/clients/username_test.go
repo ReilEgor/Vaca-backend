@@ -16,7 +16,9 @@ func TestTelegramUsername(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"username":"vaca_bot"}}`))
+		if _, err := w.Write([]byte(`{"ok":true,"result":{"username":"vaca_bot"}}`)); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 
