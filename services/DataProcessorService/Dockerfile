@@ -14,9 +14,10 @@ RUN go mod download
 COPY services/DataProcessorService/ ./
 RUN CGO_ENABLED=0 go build -o /data_processor_service-app ./cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /data_processor_service-app .
+USER app
 CMD ["./data_processor_service-app"]

@@ -11,7 +11,7 @@ import (
 func (s *Server) createManager(c *gin.Context) {
 	var req domain.NewManager
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	profile, err := s.uc.CreateManager(c.Request.Context(), claimsOf(c), req)
@@ -31,7 +31,7 @@ type staffActionRequest struct {
 func (s *Server) recordStaffAction(c *gin.Context) {
 	var req staffActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	if err := s.uc.RecordStaffAction(c.Request.Context(), req.ActorID, req.Action, req.Meta); err != nil {

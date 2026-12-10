@@ -15,9 +15,10 @@ COPY . .
 
 RUN go build -o /djinni_scraper-app ./services/DjinniScraper/cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /djinni_scraper-app .
+USER app
 CMD ["./djinni_scraper-app"]

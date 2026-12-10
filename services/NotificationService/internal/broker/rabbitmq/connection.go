@@ -21,7 +21,7 @@ func NewRabbitMQConn(url URL) (*amqp.Connection, func(), error) {
 			slog.Any("error", err),
 			slog.String("url", maskRabbitURL(string(url))),
 		)
-		return nil, func() {}, fmt.Errorf("dial rabbitmq: %w", err)
+		return nil, func() { /* nothing to close */ }, fmt.Errorf("dial rabbitmq: %w", err)
 	}
 
 	logger.Info("successful connection to RabbitMQ",
@@ -44,7 +44,7 @@ func NewRabbitMQChannel(conn *amqp.Connection) (*amqp.Channel, func(), error) {
 	ch, err := conn.Channel()
 	if err != nil {
 		logger.Error("failed to open rabbitmq channel", slog.Any("error", err))
-		return nil, func() {}, fmt.Errorf("open channel: %w", err)
+		return nil, func() { /* nothing to close */ }, fmt.Errorf("open channel: %w", err)
 	}
 
 	logger.Debug("rabbitmq channel opened")

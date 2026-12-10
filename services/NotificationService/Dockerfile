@@ -13,9 +13,10 @@ RUN go mod download
 COPY services/NotificationService/ ./
 RUN CGO_ENABLED=0 go build -o /notification_service-app ./cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /notification_service-app .
+USER app
 CMD ["./notification_service-app"]

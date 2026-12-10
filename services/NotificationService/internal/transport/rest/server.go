@@ -22,6 +22,8 @@ import (
 	"github.com/ReilEgor/Vaca/services/NotificationService/internal/monitor"
 )
 
+const msgInvalidBody = "invalid request body"
+
 const (
 	readHeaderTimeout = 5 * time.Second
 	shutdownTimeout   = 10 * time.Second
@@ -184,7 +186,7 @@ func (s *Server) broadcast(c *gin.Context) {
 		Body  string `json:"body"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, http.StatusBadRequest, "invalid request body")
+		fail(c, http.StatusBadRequest, msgInvalidBody)
 		return
 	}
 	queued, err := s.uc.Broadcast(c.Request.Context(), req.Plan, req.Title, req.Body)
@@ -209,7 +211,7 @@ func (s *Server) saveTemplate(c *gin.Context) {
 		Body string `json:"body"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, http.StatusBadRequest, "invalid request body")
+		fail(c, http.StatusBadRequest, msgInvalidBody)
 		return
 	}
 	t, err := s.uc.SaveTemplate(c.Request.Context(), c.Param("name"), req.Body)
@@ -229,7 +231,7 @@ func (s *Server) notify(c *gin.Context) {
 		Body     string      `json:"body"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, http.StatusBadRequest, "invalid request body")
+		fail(c, http.StatusBadRequest, msgInvalidBody)
 		return
 	}
 	if err := s.uc.Notify(c.Request.Context(), req.UserID, req.Type, req.DedupKey, req.Title, req.Body); err != nil {

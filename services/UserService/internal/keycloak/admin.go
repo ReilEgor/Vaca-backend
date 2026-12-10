@@ -16,6 +16,8 @@ import (
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
 
+const userPath = "/users/"
+
 const (
 	requestTimeout = 10 * time.Second
 	maxAnswer      = 1 << 20
@@ -134,7 +136,7 @@ func (a *Admin) CreateManager(ctx context.Context, m domain.NewManager) (string,
 	id := path.Base(res.location)
 	if err = a.assignRole(ctx, token, id, string(domain.RoleManager)); err != nil {
 		// An account without the role would be an ordinary user nobody asked for.
-		if _, delErr := a.call(ctx, token, http.MethodDelete, "/users/"+url.PathEscape(id), nil); delErr != nil {
+		if _, delErr := a.call(ctx, token, http.MethodDelete, userPath+url.PathEscape(id), nil); delErr != nil {
 			return "", fmt.Errorf("%w; removing the half-made account: %w", err, delErr)
 		}
 		return "", err
@@ -165,7 +167,7 @@ func (a *Admin) assignRole(ctx context.Context, token, userID, name string) erro
 	if res.status != http.StatusOK || json.Unmarshal(res.body, &role) != nil {
 		return fmt.Errorf("read role %s got status %d", name, res.status)
 	}
-	res, err = a.call(ctx, token, http.MethodPost, "/users/"+url.PathEscape(userID)+"/role-mappings/realm",
+	res, err = a.call(ctx, token, http.MethodPost, userPath+url.PathEscape(userID)+"/role-mappings/realm",
 		[]map[string]any{role})
 	if err != nil {
 		return err
@@ -182,7 +184,7 @@ func (a *Admin) Delete(ctx context.Context, userID string) error {
 	if err != nil {
 		return err
 	}
-	res, err := a.call(ctx, token, http.MethodDelete, "/users/"+url.PathEscape(userID), nil)
+	res, err := a.call(ctx, token, http.MethodDelete, userPath+url.PathEscape(userID), nil)
 	if err != nil {
 		return err
 	}

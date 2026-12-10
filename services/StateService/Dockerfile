@@ -17,10 +17,11 @@ COPY . .
 
 RUN go build -o /state-service-app ./services/StateService/cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /bin/grpc_health_probe /bin/grpc_health_probe
 COPY --from=builder /state-service-app .
+USER app
 CMD ["./state-service-app"]

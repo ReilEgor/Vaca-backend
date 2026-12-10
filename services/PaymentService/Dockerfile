@@ -12,9 +12,10 @@ RUN go mod download
 COPY services/PaymentService/ ./
 RUN CGO_ENABLED=0 go build -o /payment_service-app ./cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /payment_service-app .
+USER app
 CMD ["./payment_service-app"]

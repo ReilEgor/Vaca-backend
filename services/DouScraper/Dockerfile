@@ -15,9 +15,10 @@ COPY . .
 
 RUN go build -o /dou_scraper-app ./services/DouScraper/cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /dou_scraper-app .
+USER app
 CMD ["./dou_scraper-app"]

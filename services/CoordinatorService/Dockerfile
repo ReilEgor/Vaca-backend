@@ -14,9 +14,10 @@ COPY . .
 
 RUN go build -o /coordinator_service-app ./services/CoordinatorService/cmd
 
-FROM alpine:latest
+FROM alpine:3.22
 
-RUN apk --no-cache add ca-certificates tzdata
-WORKDIR /root/
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 app
+WORKDIR /app
 COPY --from=builder /coordinator_service-app .
+USER app
 CMD ["./coordinator_service-app"]
