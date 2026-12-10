@@ -12,6 +12,8 @@ import (
 	"github.com/ReilEgor/Vaca/services/UserService/internal/domain"
 )
 
+const msgInvalidBody = "invalid request body"
+
 // respondError maps a domain error to an HTTP status. Unknown errors are logged and
 // reported without technical details (ТЗ 4.2).
 func (s *Server) respondError(c *gin.Context, err error) {
@@ -82,7 +84,7 @@ func (s *Server) getMe(c *gin.Context) {
 func (s *Server) updateMe(c *gin.Context) {
 	var req updateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	p, err := s.uc.UpdateProfile(c.Request.Context(), profileOf(c).ID, domain.ProfileUpdate{
@@ -129,7 +131,7 @@ func (s *Server) getSettings(c *gin.Context) {
 func (s *Server) putSettings(c *gin.Context) {
 	var req settingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	st, err := s.uc.UpdateNotificationSettings(c.Request.Context(), domain.NotificationSettings{
@@ -174,7 +176,7 @@ func (s *Server) listSubscriptions(c *gin.Context) {
 func (s *Server) createSubscription(c *gin.Context) {
 	var req createSubscriptionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	active := req.IsActive == nil || *req.IsActive
@@ -199,7 +201,7 @@ func (s *Server) updateSubscription(c *gin.Context) {
 	}
 	var req updateSubscriptionRequest
 	if err = c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	sub, err := s.uc.UpdateSubscription(c.Request.Context(), profileOf(c).ID, id, domain.SubscriptionUpdate{
@@ -259,7 +261,7 @@ func (s *Server) listSaved(c *gin.Context) {
 func (s *Server) saveVacancy(c *gin.Context) {
 	var req vacancyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	req.VacancyID = c.Param("vacancy_id")
@@ -290,7 +292,7 @@ func (s *Server) listHistory(c *gin.Context) {
 func (s *Server) recordView(c *gin.Context) {
 	var req vacancyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	if err := s.uc.RecordView(c.Request.Context(), profileOf(c).ID, req.ref()); err != nil {
@@ -355,7 +357,7 @@ func (s *Server) listRecipients(c *gin.Context) {
 func (s *Server) applyPlan(c *gin.Context) {
 	var req setPlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	if err := s.uc.ApplyPlan(c.Request.Context(), c.Param("id"), req.Plan, req.ExpiresAt); err != nil {

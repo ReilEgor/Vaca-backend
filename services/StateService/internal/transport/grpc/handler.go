@@ -14,6 +14,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const msgTimedOut = "request timed out"
+
 type TaskStateHandler struct {
 	taskstate.UnimplementedTaskStateServiceServer
 	usecase domain.StateUsecase
@@ -34,7 +36,7 @@ func (h *TaskStateHandler) SetTask(ctx context.Context, req *taskstate.SetTaskRe
 	err := h.usecase.Set(ctx, req.TaskId, req.SearchKey, int(req.TotalSources), time.Minute*2)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, status.Error(codes.DeadlineExceeded, "request timed out")
+			return nil, status.Error(codes.DeadlineExceeded, msgTimedOut)
 		}
 		return nil, err
 	}
@@ -48,7 +50,7 @@ func (h *TaskStateHandler) GetTask(ctx context.Context, req *taskstate.GetTaskRe
 	defer cancel()
 	task := h.usecase.Get(ctx, req.TaskId)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, status.Error(codes.DeadlineExceeded, "request timed out")
+		return nil, status.Error(codes.DeadlineExceeded, msgTimedOut)
 	}
 	resp := &taskstate.GetTaskResponse{
 		Values: task,
@@ -63,7 +65,7 @@ func (h *TaskStateHandler) GetTaskIDByHash(ctx context.Context, req *taskstate.G
 	id, err := h.usecase.GetIDByHash(ctx, req.SearchKey)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, status.Error(codes.DeadlineExceeded, "request timed out")
+			return nil, status.Error(codes.DeadlineExceeded, msgTimedOut)
 		}
 		return nil, err
 	}
@@ -81,7 +83,7 @@ func (h *TaskStateHandler) GetSources(ctx context.Context, req *taskstate.GetSou
 	sources, err := h.usecase.GetSources(ctx)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, status.Error(codes.DeadlineExceeded, "request timed out")
+			return nil, status.Error(codes.DeadlineExceeded, msgTimedOut)
 		}
 		return nil, err
 	}

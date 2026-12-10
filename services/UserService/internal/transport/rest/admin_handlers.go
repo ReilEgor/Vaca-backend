@@ -50,7 +50,7 @@ type setPlanRequest struct {
 func (s *Server) setPlan(c *gin.Context) {
 	var req setPlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequest(c, "invalid request body")
+		badRequest(c, msgInvalidBody)
 		return
 	}
 	if err := s.uc.SetPlan(c.Request.Context(), claimsOf(c), c.Param("id"), req.Plan, req.ExpiresAt); err != nil {

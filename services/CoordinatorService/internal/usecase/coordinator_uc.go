@@ -15,7 +15,6 @@ import (
 )
 
 type CoordinatorInteractor struct {
-	// TODO: Add dependencies
 	logger       *slog.Logger
 	stateClient  domain.StatusRepository
 	broker       domain.TaskPublisher
@@ -47,7 +46,7 @@ func (uc *CoordinatorInteractor) GetTaskStatus(ctx context.Context, taskID strin
 	task := &outPkg.Task{
 		ID:     parsedID,
 		Status: status,
-		// TODO: Am I needed to store CreatedAt in redis or another storage?
+		// The state store does not keep the creation time.
 		CreatedAt: time.Time{},
 	}
 
@@ -65,9 +64,7 @@ func (uc *CoordinatorInteractor) CreateTask(ctx context.Context, keywords []stri
 	taskID := uuid.New()
 	err = uc.stateClient.Set(ctx, taskID.String(), searchKey, len(sources))
 	if err != nil {
-		// TODO: create status constants
 		uc.logger.Error("failed to set status from repo", slog.Any("error", err))
-		// TODO: return proper error
 		return nil, domain.ErrTaskNotFound
 	}
 
@@ -98,7 +95,6 @@ func (uc *CoordinatorInteractor) GetVacancies(ctx context.Context, filter outPkg
 }
 
 func (uc *CoordinatorInteractor) GetAvailableSources(ctx context.Context) ([]outPkg.Source, int64, error) {
-	// TODO: refactor
 	sources, err := uc.stateClient.GetSources(ctx)
 	return sources, int64(len(sources)), err
 }

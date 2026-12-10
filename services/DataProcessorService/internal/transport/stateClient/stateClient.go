@@ -46,7 +46,7 @@ func (c *StateClient) Get(ctx context.Context, taskID string) map[string]string 
 	req := &taskstate.GetTaskRequest{
 		TaskId: taskID,
 	}
-	resp, err := c.client.GetTask(ctx, req) // TODO: validate
+	resp, err := c.client.GetTask(ctx, req)
 	if err != nil {
 		c.logger.Error(err.Error())
 		return nil

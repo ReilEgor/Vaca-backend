@@ -107,16 +107,12 @@ func (n *Notifier) deliver(ctx context.Context, group []domain.Notification, now
 		group = group[:size]
 	}
 
-	sent, err := n.repo.DeliveriesSince(ctx, userID, now.Add(-rateWindow))
+	limited, err := n.overHourlyLimit(ctx, userID, now)
 	if err != nil {
-		return fmt.Errorf("count deliveries: %w", err)
+		return err
 	}
-	perHour, _ := n.limits(ctx)
-	if sent >= perHour {
-		if err = n.repo.Postpone(ctx, ids(group), now.Add(rateWindow)); err != nil {
-			return fmt.Errorf("postpone: %w", err)
-		}
-		return nil
+	if limited {
+		return n.postpone(ctx, group, now.Add(rateWindow))
 	}
 
 	tmpl, err := n.GetTemplate(ctx, name)
@@ -134,10 +130,7 @@ func (n *Notifier) deliver(ctx context.Context, group []domain.Notification, now
 	err = n.sender.Send(ctx, group[0].ChatID, text)
 	if errors.Is(err, domain.ErrChannelDisabled) {
 		// Waiting for the channel is not a failed attempt.
-		if err = n.repo.Postpone(ctx, ids(group), now.Add(disabledRecheck)); err != nil {
-			return fmt.Errorf("postpone: %w", err)
-		}
-		return nil
+		return n.postpone(ctx, group, now.Add(disabledRecheck))
 	}
 	if err != nil {
 		return n.fail(ctx, group, now, err)
@@ -146,6 +139,23 @@ func (n *Notifier) deliver(ctx context.Context, group []domain.Notification, now
 		return fmt.Errorf("mark sent: %w", err)
 	}
 	n.logger.Info("notification sent", slog.String("user_id", userID), slog.Int("items", len(group)))
+	return nil
+}
+
+// overHourlyLimit reports whether the user already got as many messages as one hour allows.
+func (n *Notifier) overHourlyLimit(ctx context.Context, userID string, now time.Time) (bool, error) {
+	sent, err := n.repo.DeliveriesSince(ctx, userID, now.Add(-rateWindow))
+	if err != nil {
+		return false, fmt.Errorf("count deliveries: %w", err)
+	}
+	perHour, _ := n.limits(ctx)
+	return sent >= perHour, nil
+}
+
+func (n *Notifier) postpone(ctx context.Context, group []domain.Notification, until time.Time) error {
+	if err := n.repo.Postpone(ctx, ids(group), until); err != nil {
+		return fmt.Errorf("postpone: %w", err)
+	}
 	return nil
 }
 
