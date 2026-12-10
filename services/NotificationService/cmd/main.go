@@ -102,8 +102,15 @@ func run(ctx context.Context) error {
 		InternalToken: cfg.InternalToken,
 		WebhookSecret: cfg.TelegramWebhookSecret,
 		Channels:      sender,
-		Monitor:       health,
-		Audit:         ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken),
+		BotName: func(ctx context.Context) (string, error) {
+			token, tokenErr := sender.BotToken(ctx)
+			if tokenErr != nil || token == "" {
+				return "", tokenErr
+			}
+			return clients.NewTelegram(cfg.TelegramAPIURL, token).Username(ctx)
+		},
+		Monitor: health,
+		Audit:   ginauth.UserServiceRecorder(cfg.UserServiceURL, cfg.InternalToken),
 	})
 	subscriber := rabbitmq.NewSubscriber(channel, cfg.Queue, notifier.HandleVacancies)
 

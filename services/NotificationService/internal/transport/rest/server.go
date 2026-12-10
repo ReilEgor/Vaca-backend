@@ -36,8 +36,10 @@ type Bot interface {
 
 // Config holds the secrets of the transport; an empty secret closes the matching route.
 type Config struct {
-	// Channels, Monitor and Audit are optional.
-	Channels      *channels.Manager
+	// Channels, Monitor, Audit and BotName are optional.
+	Channels *channels.Manager
+	// BotName returns the user name of the Telegram bot, empty while there is no bot.
+	BotName       func(ctx context.Context) (string, error)
 	Monitor       *monitor.Monitor
 	Audit         ginauth.Recorder
 	InternalToken string
@@ -61,6 +63,9 @@ func NewServer(uc domain.Notifier, verifier authkit.Verifier, bot Bot, sender do
 
 	api := s.engine.Group("/api/v1/notifications", ginauth.Authenticate(verifier))
 	api.GET("", s.history)
+	if cfg.BotName != nil {
+		api.GET("/bot", botInfo(cfg.BotName))
+	}
 
 	admin := api.Group("/admin", ginauth.RequireRole(authkit.RoleManager))
 	admin.GET("/log", s.journal)
@@ -95,6 +100,19 @@ func (s *Server) Run(ctx context.Context, port string) error {
 			return fmt.Errorf("shutdown: %w", err)
 		}
 		return nil
+	}
+}
+
+// botInfo tells a signed in user which bot to write to.
+func botInfo(name func(ctx context.Context) (string, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		username, err := name(c.Request.Context())
+		if err != nil {
+			slog.Warn("cannot learn the name of the bot", slog.Any("error", err))
+			fail(c, http.StatusBadGateway, "the bot is not available")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"username": username})
 	}
 }
 
