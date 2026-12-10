@@ -70,6 +70,8 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set it in .env}
       KC_HOSTNAME_STRICT: "false"
       KC_HTTP_ENABLED: "true"
+      # Substituted into the imported realm: the public address of the site.
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       # Substituted into the imported realm: the secret of the service account of the UserService.
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in .env}
     volumes:

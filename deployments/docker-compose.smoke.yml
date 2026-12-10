@@ -44,6 +44,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: smoke-admin
       KEYCLOAK_ADMIN_CLIENT_SECRET: smoke-admin-client-secret
+      # The imported realm takes the public address of the site from it and does not start without it.
+      PUBLIC_HOST: localhost
       KC_HOSTNAME_STRICT: "false"
       KC_HTTP_ENABLED: "true"
     ports: [ "127.0.0.1:18881:8080" ]

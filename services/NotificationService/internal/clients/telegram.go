@@ -62,6 +62,37 @@ func (t *Telegram) Send(ctx context.Context, chatID int64, text string) error {
 	}
 }
 
+// Username asks Telegram for the name of the bot, so that people can be given a link to it.
+func (t *Telegram) Username(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.base+"/bot"+t.token+"/getMe", nil)
+	if err != nil {
+		return "", errors.New("telegram: cannot build the request")
+	}
+	resp, err := t.http.Do(req)
+	if err != nil {
+		// The URL holds the bot token, so only the underlying cause is kept.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return "", fmt.Errorf("telegram: %w", err)
+	}
+	defer closeBody(resp)
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("telegram: status %d", resp.StatusCode)
+	}
+	var answer struct {
+		Result struct {
+			Username string `json:"username"`
+		} `json:"result"`
+	}
+	if err = json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return "", fmt.Errorf("telegram: read the answer: %w", err)
+	}
+	return answer.Result.Username, nil
+}
+
 // LogSender stands in for Telegram when no bot token is configured.
 type LogSender struct{}
 
